@@ -277,7 +277,7 @@ function updatePrologue(dt){
   const n=clamp(Math.floor((proT-0.6)/0.08)+1,0,PRO_N);
   if(n>proTyped){
     const ch=PRO_LINES.join('\n')[n-1];
-    if(ch!==' '&&ch!=='\n') tone(880+(n%3)*110,0.04,'square',0.03);
+    if(ch!==' '&&ch!=='\n') tone(880+(n%3)*110,0.04,'square',0.045);
     proTyped=n;
   }
   if(proTyped>=PRO_N){ proEnd+=dt; if(proEnd>=1.5) startGame(true); }
@@ -316,7 +316,7 @@ function drawPrologue(){
     const part=ln.slice(0,Math.max(0,Math.min(ln.length,left))); left-=ln.length+1;
     if(!part) return;
     const w=korW(ln,12), x0=Math.round((W-w)/2);
-    korTextV(part,x0+Math.round(korW(part,12)/2),by+(bh>>1)-7,INK,12,'c');
+    korText(part,x0,by+(bh>>1)-7,INK,12,'l');
   });
   // SKIP 버튼
   const r=proSkipRect();
@@ -444,7 +444,7 @@ function handleTap(){
 }
 function sojuTap(l){
   if(state!=='play') return;
-  if(hold&&hold<3&&holdCust&&holdCust.state==='wait') endHold();
+  if(hold&&holdCust&&holdCust.state==='wait') holdCust.started=true;
   const mg=glasses[l];
   if(mg&&mg.kind==='milko'&&mg.state==='fill'&&mg.cust&&!mg.locked&&mg.cust.state==='wait'){
     mg.needRelease=false; mg.tapFlash=0.16; mg.taps=(mg.taps||0)+1; mg.beer=0; mg.foam=Math.min(1,mg.taps/5); mg.cust.shake=0.1;
@@ -459,8 +459,8 @@ function sojuHit(p){      // 소주 아저씨는 탭(레버)이 아니라 아저
   for(const c of customers) if((c.kind==='soju'||c.kind==='pet')&&c.state==='wait'){
     const spr=SP.chars&&SP.chars[c.sp], hw=(spr?spr.w:50)/2+6, hh=(spr?spr.h:70)+8;
     if(Math.abs(p.x-c.x)>hw||p.y<counterY+4-hh||p.y>counterY+4) continue;
-    if(c.kind==='pet'){ petGreat(c); break; }
-    if(hold===3) endHold();
+    if(c.kind==='pet') continue;
+    if(hold&&c===holdCust) c.started=true;
     c.taps++; c.shake=0.18;
     tone(880+c.taps*45,0.05,'square',0.05,300); tone(160,0.05,'triangle',0.07,90,0.02);
     burst(c.x+rnd(-8,8),counterY-40,4,['#fff','#ffe14a','#9be86a'],{sp:40,g:60,life:.35});
@@ -478,14 +478,15 @@ document.addEventListener('touchstart',e=>{
     if(pp.x<20&&pp.y>=40&&pp.y<TOP_H){toggleMusic();iconT=performance.now();continue;}
     if(state==='play'){
       const l=laneOfPoint(pp);
-      sojuHit(pp);
-      if(l>=0){touchLane.set(tt.identifier,l); sojuTap(l);}
+      sojuHit(pp); petRub(tt.identifier,pp,true);
+      if(l>=0&&!(glasses[l].kind==='milko'&&pp.y<tapTop)){touchLane.set(tt.identifier,l); sojuTap(l);}
     }
   }
   syncTouches(e);
 },{passive:false});
-document.addEventListener('touchmove',e=>{e.preventDefault(); syncTouches(e);},{passive:false});
+document.addEventListener('touchmove',e=>{e.preventDefault(); for(const tt of e.changedTouches) petRub(tt.identifier,ptOf(tt.clientX,tt.clientY),false); syncTouches(e);},{passive:false});
 document.addEventListener('touchend',e=>{
+  for(const tt of e.changedTouches) rubLast.delete(tt.identifier);
   e.preventDefault(); lastTouch=performance.now(); syncTouches(e); initAudio();
   if(state!=='play'&&performance.now()-iconT>500) handleTap();
 },{passive:false});
@@ -497,11 +498,12 @@ document.addEventListener('mousedown',e=>{
   if(state==='prologue'){ if(inProSkip(pm)) startGame(true); return; }
   if(uiTap(pm)){ iconT=performance.now(); return; }
   if(pm.x<20&&pm.y>=40&&pm.y<TOP_H){toggleMusic();iconT=performance.now();return;}
-  if(state==='play'){const l=laneOfPoint(pm); mouseLane=l; if(l>=0) sojuTap(l); sojuHit(pm);}
+  if(state==='play'){let l=laneOfPoint(pm); if(l>=0&&glasses[l].kind==='milko'&&pm.y<tapTop) l=-1; mouseLane=l; if(l>=0) sojuTap(l); sojuHit(pm); petRub('m',pm,true);}
 });
+document.addEventListener('mousemove',e=>{ if(performance.now()-lastTouch<800||!rubLast.has('m')) return; petRub('m',ptOf(e.clientX,e.clientY),false); });
 document.addEventListener('mouseup',e=>{
   if(performance.now()-lastTouch<800) return;
-  mouseLane=-1; initAudio();
+  mouseLane=-1; rubLast.delete('m'); initAudio();
   if(state!=='play'&&performance.now()-iconT>500) handleTap();
 });
 function keyLane(e){
@@ -1172,7 +1174,7 @@ function curHint(){
   }
   if(!hintP.done){
     if(!hintP.c){ const c=customers.find(c=>c.kind==='pet'&&c.state==='wait'); if(c){hintP.c=c;hintP.t=0;} }
-    if(hintP.c){ if(!alive(hintP.c)||hintP.t>6) hintP.done=true; else return {c:hintP.c,text:'쓰다듬어 주세요!'}; }
+    if(hintP.c){ if(!alive(hintP.c)||hintP.t>6) hintP.done=true; else return {c:hintP.c,text:'문질러 주세요!'}; }
   }
   if(!hintC.done){
     if(!hintC.c){ const c=customers.find(c=>c.kind==='crazy'&&c.state==='wait'); if(c){hintC.c=c;hintC.t=0;} }
@@ -1184,9 +1186,9 @@ function curHint(){
 }
 const kwC={};
 function kw(str,size){ const k=str+'|'+size; return kwC[k]||(kwC[k]=korW(str,size)); }
-function hintBox(lines,cx,y,arrowXs,up){
+function hintBox(lines,cx,y,arrowXs,up,noclamp){
   const wmax=Math.max(...lines.map(l=>kw(l,14))), tw2=Math.round(wmax)+14, bh=lines.length>1?38:22;
-  const x=clamp(Math.round(cx)-(tw2>>1),2,W-tw2-2);
+  const x=noclamp?Math.round(cx)-(tw2>>1):clamp(Math.round(cx)-(tw2>>1),2,W-tw2-2);
   R(x-1,y-1,tw2+2,bh+2,'#000'); R(x,y,tw2,bh,'#ffe27a'); R(x,y+bh-2,tw2,2,'#e0a82a');
   lines.forEach((l,k)=>korText(l,x+(tw2>>1),y+4+k*16,'#7a2a00',14,'c'));
   const Y='#ffe27a', K='#000';
@@ -1203,12 +1205,29 @@ function hintBox(lines,cx,y,arrowXs,up){
     }
   }
 }
+
+/* ---- 라운드 첫 손님 등장 연출: 지정한 쪽에서 들어와 지정한 탭 앞에 서고, 대사 말풍선 2번이 같이 따라 이동 ---- */
+let introPending=0;
+const INTRO_SETS={
+  1:[['맥주 하면~','역시 크래프트피피지!!']],
+  2:[['크래프트 피피 맥주는','하루도 못참아~'],['크래프트 피피는','맥주 라인업이 계속 바뀌어'],['크래프트 피피는','페스츄리 피자 맛집이야']],
+  3:[['더블?머쉬롬?스파이시?','어떤 피자 먹지??'],['크래프트 피피에서','피자는 무조건 이지!'],['이런 맥주는','피피에서만 마실수 있지']]
+};
+function drawIntroBubbles(){
+  for(const c of customers){
+    if(!c.intro||c.state!=='walkin') continue;
+    const spr=SP.chars&&SP.chars[c.sp]; if(!spr) continue;
+    const tot=Math.abs(c.tx-c.intro.sx)||1, pr=clamp(Math.abs(c.x-c.intro.sx)/tot,0,1);
+    const line=c.intro.lines[pr<0.5?0:1], bob=Math.floor(c.t*9)%2;
+    hintBox([line],Math.round(c.x),counterY+2-spr.h-34-bob,[Math.round(c.x)],false,true);
+  }
+}
 function drawHint(){
   const h=curHint(); if(!h) return;
   const spr=SP.chars&&SP.chars[h.c.sp]; if(!spr) return;
   const soju=h.c.kind==='soju'||h.c.kind==='pet', bob=(Math.floor(t*3)%2);
   const lx=h.c.lane*LW+(LW>>1), ax=soju?Math.round(h.c.x):lx;
-  hintBox(h.text.split('|'),ax,(h.c.kind==='soju'?counterY-22:(soju?counterY-34:counterY+2))+bob,[ax],soju);
+  hintBox(h.text.split('|'),ax,(h.c.kind==='soju'?counterY-3:(soju?counterY-34:counterY+2))+bob,[ax],soju);
 }
 /* ---------------- 튜토리얼 ---------------- */
 let tut=0, tutPhase='spawn', tutT=0, tutCusts=[], tutMulti=false;
@@ -1265,7 +1284,7 @@ function drawTutUI(){
   text('SKIP',W>>1,r.y+5,'#ffffff',1,'c');
 }
 function drawOverlay(){
-  if(state==='play'){ drawRush(); drawComboFire(); drawHint(); if(tut) drawTutUI(); }
+  if(state==='play'){ drawRush(); drawComboFire(); drawHint(); drawIntroBubbles(); if(tut) drawTutUI(); }
   if(flashT>0){ctx.globalAlpha=clamp(flashT*1.6,0,0.35);R(0,0,W,H,flashCol);ctx.globalAlpha=1;}
   if(bannerT>0&&state==='play'){
     ctx.globalAlpha=clamp(bannerT*3,0,1);
@@ -1292,6 +1311,21 @@ function drawOverlay(){
   } else if(state==='over'||state==='clear'){
     drawReceipt();
   }
+}
+
+function rankTier(v){ return v>=300000?4:(v>=200000?3:(v>=100000?2:(v>=30000?1:0))); }
+function rankOf(v){ return ['NEWBIE','ROOKIE','BEERTENDER','PUB MASTER','BEER GOD'][rankTier(v)]; }
+let fanfareDone=false;
+function rankFanfare(T){      // 영수증 출력 속도(약 170px/s)에 맞춘 빠른 아르페지오 → 출력 끝나는 순간 소리도 끝
+  const g=rankTier(tips); if(g<3) return;
+  const endAt=Math.max(0.9,T), tail=g>=4?0.42:0.3;
+  const base=g>=4?[523,659,784,1047,1319,1568,2093]:[523,659,784,1047,1319];
+  const n=Math.max(4,Math.floor((endAt-tail)/0.075)), step=(endAt-tail)/n;
+  for(let i=0;i<n;i++){ const f=base[i%base.length]*(i>=base.length&&g>=4&&i%base.length<2?1:1), d=i*step;
+    tone(f,Math.min(0.09,step*1.2),'square',0.045,null,d); if(i%2===0) tone(f/2,Math.min(0.1,step*1.3),'triangle',0.045,null,d); }
+  const e=endAt-tail;
+  tone(1047,tail,'square',0.05,null,e); tone(1319,tail,'square',0.05,null,e); tone(1568,tail,'square',0.05,null,e); tone(523,tail,'triangle',0.07,null,e);
+  if(g>=4){ tone(2093,tail,'square',0.04,null,e); tone(784,tail,'triangle',0.05,null,e); }
 }
 /* ---------------- 영수증 엔딩 (게임오버 / 클리어 공통) ---------------- */
 function drawReceipt(opt){
@@ -1329,13 +1363,23 @@ function drawReceipt(opt){
     // 합계
     if(dr){ korText('최종 매출',L,y+1,INK,12,'l'); } y+=16;
     if(dr){ text(won(tips),Rr,y,RED,2,'r'); R(L,y+17,Rr-L,1,INK); R(L,y+19,Rr-L,1,INK); } y+=24;
-    const rank=tips>=60000?'PUB MASTER':(tips>=30000?'BARTENDER':'ROOKIE');
-    row('RANK','',rank,INK); row('BEST','',won(best),INK); y+=2;
+    const rank=rankOf(tips), hi=rankTier(tips)>=3;      // PUB MASTER 이상은 반짝이는 효과
+    if(hi){
+      if(dr){ text('RANK',L,y,INK,1,'l');
+        const pal=['#e6a100','#ff7a00','#e0287a','#8a3cff'], cc=pal[Math.floor(t*7)%pal.length], w=tw(rank,1);
+        text(rank,Rr+1,y+1,'#fff3b0',1,'r'); text(rank,Rr,y,cc,1,'r');
+        for(let k=0;k<7;k++){ const ph=(t*2.6+k*0.37)%1; if(ph>0.6) continue;
+          const sx=Rr-w-2+((k*41)%(w+4)), sy=y-3+((k*23)%13), c2=(k%2)?'#fff':'#ffd23f', r2=ph<0.3?1:2;
+          R(sx,sy,1,1,c2); R(sx-r2,sy,2*r2+1,1,c2); R(sx,sy-r2,1,2*r2+1,c2); }
+      } y+=10;
+    } else row('RANK','',rank,INK);
+    row('BEST','',won(best),INK); y+=2;
     if(dr){ let x=L; const bars=[2,1,1,3,1,2,1,1,2,3,1,1,2,1,3,1,2,1,1,2,1,3,1,1,2,1,2,1,1,3,1,2,1,1,2,3]; for(let i=0;i<bars.length&&x<Rr;i++){ if(i%2===0) R(x,y,bars[i],12,INK); x+=bars[i]+(i%2?0:0); } } y+=16;
     if(dr) text('THANK YOU! COME AGAIN',PX+(PW>>1),y,FADE,1,'c'); y+=14;
     return y;
   }
   const bottom=layout(false), ph=bottom-PY;
+  if(!EXP&&!fanfareDone){ fanfareDone=true; rankFanfare(0.2+ph/170-overT); }      // 출력이 끝나는 시점에 맞춰 빵빠레
   const reveal=EXP?ph:Math.min(ph,Math.round(Math.max(0,overT-0.2)*170));
   ctx.save(); ctx.beginPath(); ctx.rect(0,0,W,PY+reveal); ctx.clip();
   // 그림자 + 종이
@@ -1384,6 +1428,7 @@ function finish(st){
   state=st; overT=0; resetInputs(); stopMusic(); paused=false; recFile=null; recPrep=false; recBtns=null;
   { const d=new Date(); endDate=d.getFullYear()+'.'+pad2(d.getMonth()+1)+'.'+pad2(d.getDate())+' '+pad2(d.getHours())+':'+pad2(d.getMinutes()); }
   if(tips>best){best=tips;try{localStorage.setItem('cp_best_krw2',String(best));}catch(e){}}
+  fanfareDone=false;
   if(st==='clear'){tone(784,0.12,'square',0.05,null,0);tone(988,0.12,'square',0.05,null,0.12);tone(1319,0.3,'square',0.05,null,0.24);}
 }
 function startRush(){
@@ -1400,7 +1445,7 @@ function endRush(){
 }
 function beginRound(r){
   hold=r; holdCust=null;
-  pendingTut=r;      // 남은 손님은 그대로 두고(걸어 나가거나 퇴장 연출 진행), 라운드 표시 후 첫 손님 등장
+  introPending=r; pendingTut=r;      // 남은 손님은 그대로 두고(걸어 나가거나 퇴장 연출 진행), 라운드 표시 후 첫 손님 등장
   for(const g of glasses) Object.assign(g,{state:'idle',kind:'beer',beer:0,foam:0,pressT:0,pressBeer:0,pressFoam:0,locked:false,needRelease:false,wasPouring:false,idleT:0,cust:null,hp:0,taps:0});
 }
 function spawnTutorial(){
@@ -1423,8 +1468,12 @@ function fillQueue(){
   }
 }
 function spawn(lane,kind){
+  let introNow=false, entryOv=0;
+  if(introPending&&!tut&&(introPending===1?(pendingTut===1&&kind==='beer'):(!pendingTut&&!hold))){
+    introNow=true; lane=0; kind='beer'; entryOv=-1;       // 1R: 왼쪽→4번 탭 / 2R: 오른쪽→1번 탭 / 3R: 왼쪽→4번 탭
+  }
   const free=[0,1,2,3].filter(l=>!customers.some(c=>c.lane===l));
-  if(lane==null){ if(!free.length) return; lane=pick(free); }
+  if(lane==null){ if(!free.length) return; const fz=(pendingTut>=2&&free.length>1)?free.filter(l=>l!==0):free; lane=pick(fz); }
   else if(!free.includes(lane)) return;
   const D=DIFF[round-1];
   if(!kind){
@@ -1446,11 +1495,13 @@ function spawn(lane,kind){
   else { const pool=NORMAL_KEYS.filter(k=>!used.includes(k)&&k!==lastSp); if(!pool.length) return; sp=pick(pool); }
   lastSp=sp; if(kind==='crazy') crazySeen=true;
   if(round>=3) fillQueue();
-  const entry=lane<2?1:-1;
+  const entry=entryOv||(lane<2?1:-1);
   customers.push({lane,kind,x:entry>0?-30:W+30,tx:lane*LW+30,dir:entry,state:'walkin',t:Math.random()*2,timer:0,patience:0,pmax:1,
     sp,flip:Math.random()<0.5,expr:'wait',taps:0,shake:0,buddy:null,cups:0});
+  if(introNow){ const c=customers[customers.length-1], ss=INTRO_SETS[introPending]; c.intro={lines:pick(ss),sx:c.x}; introPending=0; }
 }
 function arrive(c){
+  c.intro=null;
   const D=DIFF[round-1], g=glasses[c.lane];
   c.state='wait';
   if(c.kind==='pet'){
@@ -1527,7 +1578,7 @@ function judge(i,forceBad){
   if(pay>0){ addSale(pay); const ix=g.kind==='milko'?4:i; ST.cups[ix]++; ST.base[ix]+=SERVE_PAY; }
   floater(hx,baseY-96,label,col,1);
   if(pay>0) floater(hx,baseY-108,'+'+fmt(pay),'#ffd700',1);
-  if(c.kind==='alien'&&res!=='BAD'&&!c.cups){ c.cups=1; c.state='wait'; c.patience=Math.min(c.pmax,c.patience+2.5); g.sd=0.16; alienFirst=true; }      // 외계인: 연속 2잔 (슬라이드는 아주 짧게)
+  if(c.kind==='alien'&&res!=='BAD'&&!c.cups){ c.cups=1; c.state='wait'; g.sd=0.16; alienFirst=true; }      // 외계인: 연속 2잔 (슬라이드는 아주 짧게)
   else { c.state=(res==='BAD')?'angry':'served'; c.timer=res==='BAD'?0.9:1.1; }
   if(!alienFirst) g.sd=0.5;
   g.locked=true; g.state='slide'; g.st=0;
@@ -1540,6 +1591,22 @@ function crazyGreat(g,c){
   floater(c.x,baseY-96,'GREAT!','#7cff7c',1); floater(c.x,baseY-108,'+'+fmt(pay),'#ffd700',1);
   fireworks(c.x,baseY-70,0.5); flashT=0.2; flashCol='#c8ffc0';
   tone(784,0.08,'square',0.05,null,0);tone(988,0.08,'square',0.05,null,0.08);tone(1319,0.2,'square',0.05,null,0.16);
+}
+const rubLast=new Map();
+function petRub(id,p,start){      // 개/고양이: 위에서 문질러야(드래그 이동량 누적) 성공
+  if(state!=='play') return;
+  const prev=rubLast.get(id); rubLast.set(id,{x:p.x,y:p.y});
+  if(start||!prev) return;
+  for(const c of customers){
+    if(c.kind!=='pet'||c.state!=='wait') continue;
+    const spr=SP.chars&&SP.chars[c.sp], hw=(spr?spr.w:50)/2+6, hh=(spr?spr.h:70)+8;
+    if(Math.abs(p.x-c.x)>hw||p.y<counterY+4-hh||p.y>counterY+4) continue;
+    const d=Math.hypot(p.x-prev.x,p.y-prev.y); if(d<0.5) continue;
+    c.rub=(c.rub||0)+d; c.shake=0.1; c.expr='happy';
+    if(((c.rub/6)|0)!==(((c.rub-d)/6)|0)){ tone(900+Math.min(c.rub,60)*8,0.04,'sine',0.035,null,0); burst(c.x+rnd(-10,10),counterY-48,1,['#ff6a9a','#ffb3d0'],{sp:20,g:-30,life:.5,sz:2}); }
+    if(c.rub>=48){ petGreat(c); }
+    break;
+  }
 }
 function petGreat(c){
   const pay=2000; addSale(pay); ST.great++; ST.greatB+=pay;
@@ -1629,6 +1696,7 @@ function update(dt){
     if(pendingTut&&bannerT<=0) spawnTutorial();
     if(tut) updateTut(dt);
     fillQueue();
+    if(hold&&holdCust&&holdCust.state!=='wait'&&holdCust.state!=='walkin') endHold();      // 안내 손님 응대 종료 → 시간 시작
     if(!hold&&!tut&&roundLeft>0) roundLeft=Math.max(0,roundLeft-dt);
     if(round>=2&&!rushDone&&!rush&&roundLeft<=24&&roundLeft>12) startRush();      // 해피아워는 2라운드부터
     if(rush){ rush.t+=dt; if(rush.t>=rush.dur) endRush(); }
@@ -1658,7 +1726,7 @@ function update(dt){
         const d=c.tx-c.x, step=75*dt;
         if(Math.abs(d)<=step){c.x=c.tx;arrive(c);} else c.x+=Math.sign(d)*step;
       } else if(c.state==='wait'){
-        if(state==='play'&&!hold&&!tut){c.patience-=dt; if(c.patience<=0) timeout(c);}
+        if(state==='play'&&!tut&&(!hold||(c===holdCust&&c.started))){c.patience-=dt; if(c.patience<=0) timeout(c);}
       } else if(c.state==='served'||c.state==='angry'){
         c.timer-=dt; if(c.timer<=0) c.state='leaving';
       } else if(c.state==='leaving'){
