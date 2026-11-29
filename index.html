@@ -1433,7 +1433,7 @@ function rkRects(){
   if(rk.mode==='reg'){ const x=14,y=Math.round(H*0.09),w=W-28;
     return {panel:{x,y,w,h:176},name:{x:x+12,y:y+84,w:w-24,h:20},ok:{x:x+12,y:y+116,w:((w-24-6)>>1),h:20},skip:{x:x+12+((w-24-6)>>1)+6,y:y+116,w:((w-24-6)>>1),h:20}}; }
   const x=8,y=Math.round(H*0.06),w=W-16;
-  return {panel:{x,y,w,h:248},close:{x:(W>>1)-40,y:y+220,w:80,h:20}};
+  return {panel:{x,y,w,h:248},close:(state==='over'||state==='clear')?{x:(W>>1)-60,y:y+220,w:120,h:20}:{x:(W>>1)-40,y:y+220,w:80,h:20}};
 }
 function rkTap(p){
   const r=rkRects();
@@ -1446,7 +1446,8 @@ function rkTap(p){
 }
 function rkBtn(r,label,main,sc){
   R(r.x-1,r.y-1,r.w+2,r.h+2,'#000'); R(r.x,r.y,r.w,r.h,main?'#e8b830':'#6a5a40'); R(r.x,r.y,r.w,2,main?'#ffe27a':'#8a7a5a'); R(r.x,r.y+r.h-3,r.w,3,main?'#b08410':'#4a3c28');
-  text(label,r.x+(r.w>>1),r.y+(r.h>>1)-3-((sc||1)>1?3:0),main?'#3a2200':'#e8e0cc',sc||1,'c');
+  if(/[^\x00-\x7f]/.test(label)) korText(label,r.x+(r.w>>1),r.y+(r.h>>1)-6,main?'#3a2200':'#e8e0cc',12,'c');
+  else text(label,r.x+(r.w>>1),r.y+(r.h>>1)-3-((sc||1)>1?3:0),main?'#3a2200':'#e8e0cc',sc||1,'c');
 }
 function rkPanel(r){ R(r.x-2,r.y-2,r.w+4,r.h+4,'#000'); R(r.x-1,r.y-1,r.w+2,r.h+2,'#ffd23f'); R(r.x,r.y,r.w,r.h,'#1a1220'); R(r.x+2,r.y+2,r.w-4,r.h-4,'#271a34');
   for(let yy=r.y+4;yy<r.y+r.h-3;yy+=4) R(r.x+3,yy,r.w-6,1,'rgba(255,255,255,0.025)'); }
@@ -1490,7 +1491,7 @@ function drawRank(){
     const st=rk.state==='loading'?'불러오는 중...':(rk.state==='err'?'서버에 연결할 수 없어요 ['+(rk.errMsg||'?')+']':(rk.list.length?'':'아직 기록이 없어요!'));
     if(st) korText(st,W/2,P.y+200,rk.state==='err'?'#ff6a5a':'#9a9aa6',11,'c');
     else if(!FB_URL) korText('이 기기 안의 기록',W/2,P.y+200,'#6a6a76',11,'c');
-    rkBtn(r.close,'CLOSE',true,1);
+    rkBtn(r.close,(state==='over'||state==='clear')?'영수증':'CLOSE',true,1);      // 게임 종료 후에는 영수증으로 돌아가는 버튼
   }
 }
 /* ---------------- 영수증 엔딩 (게임오버 / 클리어 공통) ---------------- */
