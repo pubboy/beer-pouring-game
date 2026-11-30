@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#000000">
-<title>CRAFT PEEPEE - BEER RUSH</title>
+<title>CRAFT PEEPEE - 16BIT POUR</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
 #admUI,#admUI *{touch-action:auto;-webkit-user-select:text;user-select:text;overscroll-behavior:contain}
@@ -517,7 +517,7 @@ function drawChanceScene(){
   }
   const talking=(chPh===2&&chTyped<chLen);
   if(CHI.boss){
-    const bw=Math.round(CHI.boss.naturalWidth*0.99), bh=Math.round(CHI.boss.naturalHeight*0.99);
+    const bw=Math.round(CHI.boss.naturalWidth*0.77), bh=Math.round(CHI.boss.naturalHeight*0.77);
     const hop=talking?Math.round(Math.abs(Math.sin(t*20))*2):0, tilt=talking?Math.sin(t*14)*0.03:0;
     ctx.save(); ctx.translate(W/2,bot+4); ctx.rotate(tilt); ctx.imageSmoothingEnabled=true; ctx.drawImage(CHI.boss,-(bw>>1),-bh-hop,bw,bh); ctx.imageSmoothingEnabled=false; ctx.restore();
   }
@@ -770,9 +770,9 @@ function admMain(tab){
   const head=ah('div','display:flex;justify-content:space-between;align-items:center;margin-bottom:8px');
   head.append(ah('h2','margin:0;color:#ffd23f;font-size:18px','관리자 모드'),abtn('닫기',A_G,admClose));
   const tabs=ah('div','margin-bottom:10px');
-  tabs.append(abtn('랭킹 관리',tab==='chance'?A_G:A_B,()=>admMain('rank')),abtn('보너스 페이지 편집',tab==='chance'?A_B:A_G,()=>admMain('chance')));
+  tabs.append(abtn('랭킹 관리',tab==='rank'?A_B:A_G,()=>admMain('rank')),abtn('보너스 페이지 편집',tab==='chance'?A_B:A_G,()=>admMain('chance')),abtn('라운드 첫 손님 멘트',tab==='intro'?A_B:A_G,()=>admMain('intro')));
   const body=ah('div'); admEl.append(head,tabs,body);
-  if(tab==='chance') admChance(body); else admRank(body);
+  if(tab==='chance') admChance(body); else if(tab==='intro') admIntro(body); else admRank(body);
 }
 function admConfirm(msg,yes,label){
   const ov=ah('div','position:fixed;left:0;top:0;right:0;bottom:0;z-index:100000;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:20px');
@@ -875,6 +875,66 @@ function admChance(body){
   body.append(abtn('+ 문제 추가',A_G,()=>{ quiz.push({q:'',o:['','',''],a:0}); renderQ(); }),
     abtn('저장',A_B,save),
     abtn('기본값으로 되돌리기',A_R,()=>admConfirm('멘트와 퀴즈를 처음 기본값으로\n되돌릴까요?',async()=>{ const d=JSON.parse(CH_DEF); chApplyCfg(d); try{ await chSaveCfg(d); }catch(e){} admMain('chance'); },'되돌리기')),
+    st);
+}
+/* 라운드별 첫 손님 멘트 편집 (Firebase /config/intro 또는 이 기기 저장소). 키는 r1~r3 (숫자 키는 Firebase가 배열로 바꿔버려서 피함) */
+function introApplyCfg(c){
+  try{
+    if(!c||typeof c!=='object') return false;
+    const out={};
+    for(const r of [1,2,3]){
+      const sets=chArr(c['r'+r]).map(x=>chArr(x).map(v=>String(v==null?'':v).replace(/[\r\n]/g,' ').trim()).slice(0,2)).filter(x=>x.length===2&&x[0]&&x[1]);
+      if(!sets.length) return false; out[r]=sets;
+    }
+    for(const r of [1,2,3]) INTRO_SETS[r]=out[r];
+    return true;
+  }catch(e){ return false; }
+}
+async function introSaveCfg(cfg){
+  try{ localStorage.setItem('cp_intro_cfg',JSON.stringify(cfg)); }catch(e){}
+  if(FB_URL) await admReq('/config/intro.json','PUT',cfg);
+}
+async function introLoadCfg(){
+  try{ const s=localStorage.getItem('cp_intro_cfg'); if(s) introApplyCfg(JSON.parse(s)); }catch(e){}
+  if(FB_URL){ try{ const r=await rkFetch(rkBase()+'/config/intro.json'); if(r.ok){ const c=await r.json(); if(c&&introApplyCfg(c)){ try{ localStorage.setItem('cp_intro_cfg',JSON.stringify(c)); }catch(e){} } } }catch(e){} }
+}
+function admIntro(body){
+  const data={1:INTRO_SETS[1].map(x=>x.slice()),2:INTRO_SETS[2].map(x=>x.slice()),3:INTRO_SETS[3].map(x=>x.slice())};
+  const st=ah('div','min-height:22px;margin:6px 0');
+  const say=(m,bad)=>{ st.textContent=m; st.style.color=bad?'#ff7a7a':'#8fe28f'; };
+  const WARN=13;
+  body.append(ah('div','color:#bbb;font-size:12px','※ 각 라운드가 시작될 때 첫 손님이 걸어 들어오며 말풍선 2개를 차례로 띄웁니다. 라운드마다 여러 세트를 넣으면 그중 하나가 랜덤으로 나와요. 말풍선은 한 줄이라 '+WARN+'글자 이내를 권장합니다.'));
+  const LAB={1:'1라운드 (맥주 손님)',2:'2라운드 (밀코 손님)',3:'3라운드 (소주 아저씨)'};
+  const boxes={};
+  const renderR=r=>{
+    const box=boxes[r]; box.textContent='';
+    data[r].forEach((set,si)=>{
+      const card=ah('div','border:1px solid #4a3d66;border-radius:10px;padding:10px;margin:8px 0;background:#1a1426');
+      card.append(ah('div','font-size:12px;color:#aaa','세트 '+(si+1)));
+      [0,1].forEach(k=>{
+        const inp=ah('input',A_I); inp.value=set[k]; inp.placeholder=(k?'두 번째':'첫 번째')+' 말풍선';
+        const cnt=ah('div','font-size:11px;margin:-4px 0 4px;text-align:right');
+        const upd=()=>{ const n=Array.from(inp.value.trim()).length; cnt.textContent=n+'글자'+(n>WARN?' · 길면 화면 밖으로 나갈 수 있어요':''); cnt.style.color=n>WARN?'#ffb35a':'#777'; };
+        inp.addEventListener('input',()=>{ set[k]=inp.value; upd(); }); upd();
+        card.append(inp,cnt);
+      });
+      card.append(abtn('이 세트 삭제',A_R+';padding:6px 10px',()=>{ if(data[r].length<=1){ say('라운드마다 최소 1세트가 필요해요',1); return; } data[r].splice(si,1); renderR(r); }));
+      box.append(card);
+    });
+  };
+  for(const r of [1,2,3]){
+    body.append(ah('h3','margin:14px 0 4px;color:#ffd23f;font-size:15px',LAB[r]));
+    boxes[r]=ah('div'); body.append(boxes[r]); renderR(r);
+    body.append(abtn('+ '+r+'라운드 세트 추가',A_G,()=>{ data[r].push(['','']); renderR(r); }));
+  }
+  const save=async()=>{
+    const cfg={}; for(const r of [1,2,3]) cfg['r'+r]=data[r].map(x=>[x[0].replace(/[\r\n]/g,' ').trim(),x[1].replace(/[\r\n]/g,' ').trim()]);
+    if([1,2,3].some(r=>cfg['r'+r].some(x=>!x[0]||!x[1]))){ say('빈 말풍선이 있어요. 채우거나 세트를 삭제해 주세요',1); return; }
+    if(!introApplyCfg(cfg)){ say('내용을 확인해 주세요',1); return; }
+    say('저장 중...'); try{ await introSaveCfg(cfg); say('저장했어요! 다음 라운드 시작부터 바로 적용돼요'); }catch(e){ say('서버 저장 실패: '+((e&&e.message)||e)+' (이 기기에는 적용됨)',1); }
+  };
+  body.append(ah('div','height:8px'),abtn('저장',A_B,save),
+    abtn('기본값으로 되돌리기',A_R,()=>admConfirm('라운드 첫 손님 멘트를\n처음 기본값으로 되돌릴까요?',async()=>{ const d=JSON.parse(INTRO_DEF); introApplyCfg(d); try{ await introSaveCfg(d); }catch(e){} admMain('intro'); },'되돌리기')),
     st);
 }
 document.addEventListener('touchstart',e=>{
@@ -1641,6 +1701,7 @@ const INTRO_SETS={
   2:[['크래프트 피피 맥주는','하루도 못참아~'],['크래프트 피피는','맥주 라인업이 계속 바뀌어'],['크래프트 피피는','페스츄리 피자 맛집이야']],
   3:[['더블?머쉬롬?스파이시?','어떤 피자 먹지??'],['크래프트 피피에서','피자는 무조건 이지!'],['이런 맥주는','피피에서만 마실수 있지']]
 };
+const INTRO_DEF=JSON.stringify({r1:INTRO_SETS[1],r2:INTRO_SETS[2],r3:INTRO_SETS[3]});
 function drawIntroBubbles(){
   for(const c of customers){
     if(!c.intro||c.state!=='walkin') continue;
@@ -1808,7 +1869,7 @@ function rankFanfare(T){      // 영수증 출력 속도(약 170px/s)에 맞춘 
 /* ===================== 랭킹 (도트 UI + Firebase Realtime Database REST) ===================== */
 const FB_URL='https://beer-pouring-game-default-rtdb.asia-southeast1.firebasedatabase.app';      // ★ 여기에 Firebase Realtime Database 주소 입력. 예) 'https://내프로젝트-default-rtdb.asia-southeast1.firebasedatabase.app'  (비워두면 이 기기 안에서만 저장)
 const rk={mode:null,list:[],state:'idle',msg:'',name:'',prompted:false,sending:false,focusReq:false,done:false,uid:''};
-chLoadCfg();
+chLoadCfg(); introLoadCfg();
 try{ rk.uid=localStorage.getItem('cp_uid')||''; if(!rk.uid){ rk.uid='u'+Math.random().toString(36).slice(2,10)+Date.now().toString(36); localStorage.setItem('cp_uid',rk.uid); } rk.name=localStorage.getItem('cp_nick')||''; }catch(e){ rk.uid=rk.uid||('u'+Math.random().toString(36).slice(2,12)); }
 const rkIn=document.createElement('input');
 rkIn.type='text'; rkIn.inputMode='text'; rkIn.enterKeyHint='done'; rkIn.setAttribute('autocapitalize','off'); rkIn.spellcheck=false; rkIn.maxLength=8; rkIn.autocomplete='off'; rkIn.setAttribute('aria-label','닉네임'); rkIn.id='rkIn';
