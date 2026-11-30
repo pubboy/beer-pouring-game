@@ -325,8 +325,7 @@ function drawPrologue(){
   PRO_LINES.forEach((ln,i)=>{
     const part=ln.slice(0,Math.max(0,Math.min(ln.length,left))); left-=ln.length+1;
     if(!part) return;
-    const w=korW(ln,12), x0=Math.round((W-w)/2);
-    korText(part,x0,by+(bh>>1)-7,INK,12,'l');
+    korTextF(part,Math.round((W-korW(ln,12))/2)+0,by+(bh>>1)-8,INK,12,'l');
   });
   // SKIP 버튼
   const r=proSkipRect();
@@ -372,29 +371,76 @@ function drawXmasSnow(){
   ctx.globalAlpha=1;
 }
 /* ===================== 기회: 목숨을 모두 잃으면 1회 소용돌이 전환 → 주인장 대사 → 목숨 1개로 라운드 재시작 ===================== */
-const CH_PAGES=['안녕하세요. 크래프트피피 주인장입니다.','기회를 다 소진하셨군요.','크래프트피피는 엄선된 크래프트 비어와 기가막힌 페스츄리 도우를 선사하는','대전 최고의 크래프트 비어 펍입니다.','최고의 펍 경험을 위해 기회를 한번 더 드리겠습니다.','최고의 매출을 위해 GO!GO!'];
-let chanceUsed=false, chPh=0, chT=0, chPage=0, chTyped=0, chWait=0, chSnap=null, chLines=[], chLen=0;
-const CH_SW=0.9;
+const CH_INTRO=['안녕하세요, 크래프트피피 주인장입니다. 기회를 다 소진하셨군요.','크래프트피피는 올해로 12년차, 대전에서 엄선된 크래프트 비어를 선보이고 있습니다.','맥주는 물론 페스츄리 피자도 기가막히니 꼭 드셔보세요!','퀴즈 타임! 맞추면 라이프 +1!'];
+const CH_QUIZ=[
+  {q:'크래프트피피는 몇 년차 펍일까요?',o:['5년','8년','12년'],a:2},
+  {q:'크래프트피피에서 무조건 먹어야 하는것은?',o:['페스츄리 피자','슈퍼 도리토스','오리지널 칩스'],a:0},
+  {q:'크래프트피피에서 마실 수 있는 것은?',o:['카스','IPA','참이슬'],a:1}
+];
+let chanceUsed=false, chPh=0, chT=0, chPage=0, chTyped=0, chWait=0, chSnap=null, chLines=[], chLen=0, chMode='talk', chQ=null, chOrder=[0,1,2], chWrong=[], chShakeT=0, chOptsOn=false;
+const CH_SW=0.9, CH_FS=13;
 function chCapture(){ if(!chSnap) chSnap=document.createElement('canvas'); chSnap.width=cv.width; chSnap.height=cv.height; chSnap.getContext('2d').drawImage(cv,0,0); }
 function gameOver(){ if(!chanceUsed&&!tut) startChance(); else finish('over'); }
 function startChance(){
   chanceUsed=true; resetInputs(); stopMusic(); paused=false; chCapture(); vib(VIB_SWIRL_OUT);
   for(const g of glasses){ g.wasPouring=false; g.pressT=0; g.pressBeer=0; g.pressFoam=0; }
   for(let i=0;i<4;i++) pourSnd(i,false,1,0,0);      // 따르던 소리가 기회 페이지까지 이어지지 않도록 끊음
-  state='chance'; chPh=0; chT=0; chPage=0; chTyped=0; chWait=0;
+  state='chance'; chPh=0; chT=0; chPage=0; chTyped=0; chWait=0; chMode='talk'; chQ=null; chWrong=[]; chOptsOn=false; chShakeT=0;
   tone(180,CH_SW,'sine',0.06,1400,0);
+}
+/* 시안성 도트 글씨: 2배 해상도로 그려 이진화한 뒤 절반 크기로 표시 → 도트 느낌은 유지하면서 획 뭉침이 적음 */
+const korFC={};
+function korTextF(str,x,y,col,size,align){
+  const key=str+'|'+size+'|'+col; let e=korFC[key];
+  if(!e){
+    const f='bold '+(size*2)+'px "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR",sans-serif';
+    const m=document.createElement('canvas').getContext('2d'); m.font=f;
+    const w=Math.ceil(m.measureText(str).width)+6, h=size*2+10;
+    const c2v=document.createElement('canvas'); c2v.width=w; c2v.height=h; const c2=c2v.getContext('2d',{willReadFrequently:true});
+    c2.font=f; c2.textBaseline='top'; c2.fillStyle=col; c2.fillText(str,3,3);
+    const id=c2.getImageData(0,0,w,h), d=id.data; for(let i=3;i<d.length;i+=4) d[i]=d[i]>=100?255:0;
+    c2.putImageData(id,0,0); e=korFC[key]={c:c2v,w:w/2,h:h/2};
+  }
+  let dx=x; if(align==='c') dx-=e.w/2; else if(align==='r') dx-=e.w;
+  ctx.imageSmoothingEnabled=(SC<2); ctx.drawImage(e.c,Math.round(dx*2)/2,Math.round(y*2)/2,e.w,e.h); ctx.imageSmoothingEnabled=false;
 }
 function wrapKor(str,maxW){
   const out=[]; let cur='';
-  for(const w of str.split(' ')){ const tryS=cur?cur+' '+w:w; if(cur&&korW(tryS,12)>maxW){ out.push(cur); cur=w; } else cur=tryS; }
+  for(const w of str.split(' ')){ const tryS=cur?cur+' '+w:w; if(cur&&korW(tryS,CH_FS)>maxW){ out.push(cur); cur=w; } else cur=tryS; }
   if(cur) out.push(cur); return out;
 }
-function chSetPage(i){ chPage=i; chT=0; chTyped=0; chWait=0; chLines=wrapKor(CH_PAGES[i],W-16-26); chLen=chLines.join('').length; }
+function chSetText(s){ chT=0; chTyped=0; chWait=0; chLines=wrapKor(s,W-16-26); chLen=chLines.join('').length; }
+function chSetPage(i){
+  chPage=i; chSetText(CH_INTRO[i]);
+  if(i===CH_INTRO.length-1){ chShakeT=1.3; vib([80,30,80,30,80,30,160,40,240]); tone(60,0.7,'sawtooth',0.08,35,0); tone(200,0.45,'square',0.05,900,0); tone(1800,0.15,'square',0.05,null,0.5); tone(120,0.5,'sawtooth',0.07,40,0.55); tone(1000,0.1,'square',0.05,null,0.05); tone(1500,0.18,'square',0.05,null,0.12); }      // 퀴즈 타임! 화면 흔들림 + 진동
+}
+function chEnterQuiz(){
+  chMode='quiz'; chQ=CH_QUIZ[Math.floor(Math.random()*CH_QUIZ.length)]; chWrong=[]; chOptsOn=false;
+  chOrder=[0,1,2]; for(let i=2;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); const tmp=chOrder[i]; chOrder[i]=chOrder[j]; chOrder[j]=tmp; }
+  chSetText(chQ.q);
+}
+function chNext(){ if(chPage>=CH_INTRO.length-1) chEnterQuiz(); else chSetPage(chPage+1); }
 function chEnd(){ chPh=3; chT=0; tone(1400,CH_SW,'sine',0.05,180,0); vib(VIB_SWIRL_OUT); }
-function chanceTap(){
+function chOptRects(){
+  const bot=Math.round(H*312/480), oy=bot+10+60+6, bw=Math.floor((W-16-8)/3), r=[];
+  for(let i=0;i<3;i++) r.push({x:8+i*(bw+4),y:oy,w:bw,h:36});
+  return r;
+}
+function chPick(i){
+  const idx=chOrder[i];
+  if(idx===chQ.a){
+    chMode='right'; chOptsOn=false; chSetText('정답입니다! 기회 한 번 더 드립니다. 최고의 매출을 위해 GO!GO!');
+    tone(784,0.1,'square',0.05,null,0); tone(988,0.1,'square',0.05,null,0.09); tone(1319,0.12,'square',0.05,null,0.18); tone(1568,0.3,'square',0.05,null,0.28); vib([40,30,40]);
+  } else {
+    chWrong.push(i); tone(200,0.28,'square',0.06,90,0); tone(150,0.28,'sawtooth',0.04,70,0); vib(70);
+    chSetText(chWrong.length>=2?'하하, 이제 하나 남았네요. 정답은 '+chQ.o[chQ.a]+'! 이 정도면 외우셨죠?':'다시한번 골라 보세요!');
+  }
+}
+function chanceTap(p){
   if(state!=='chance'||chPh!==2) return;
   if(chTyped<chLen){ chTyped=chLen; return; }
-  if(chPage>=CH_PAGES.length-1) chEnd(); else chSetPage(chPage+1);
+  if(chMode==='talk'){ chNext(); return; }
+  if(chMode==='quiz'&&p){ const rs=chOptRects(); for(let i=0;i<3;i++){ if(chWrong.includes(i)) continue; if(hitR(p,rs[i])){ chPick(i); return; } } }
 }
 function retryRound(){
   initAudio(); resetInputs(); paused=false; state='play';
@@ -406,13 +452,16 @@ function retryRound(){
   startMusic();
 }
 function updateChance(dt){
-  chT+=dt;
+  chT+=dt; if(chShakeT>0) chShakeT-=dt;
   if(chPh===0){ if(chT>=CH_SW){ chPh=1; chT=0; tone(1400,CH_SW,'sine',0.05,180,0); vib(VIB_SWIRL_IN); } }
   else if(chPh===1){ if(chT>=CH_SW){ chPh=2; chSetPage(0); } }
   else if(chPh===2){
-    const n=clamp(Math.floor((chT-0.2)/0.065)+1,0,chLen);
+    const n=clamp(Math.floor((chT-0.15)/0.042)+1,0,chLen);
     if(n>chTyped){ const s=chLines.join(''); const ch=s[n-1]; if(ch&&ch!==' ') tone(620+(n%3)*90,0.04,'square',0.045); chTyped=n; }
-    if(chTyped>=chLen){ chWait+=dt; if(chWait>=(chPage>=CH_PAGES.length-1?1.4:2.0)){ if(chPage>=CH_PAGES.length-1) chEnd(); else chSetPage(chPage+1); } }
+    if(chTyped>=chLen){
+      if(chMode==='quiz') chOptsOn=true;
+      else { chWait+=dt; if(chMode==='talk'&&chWait>=2.4) chNext(); else if(chMode==='right'&&chWait>=1.5) chEnd(); }
+    }
   } else if(chPh===3){ if(chT>=CH_SW) retryRound(); }
 }
 function drawSwirl(p){      // p: 0=화면 그대로, 1=소용돌이로 빨려 들어가 사라짐
@@ -439,6 +488,8 @@ function pokeBox(bx,by,bw,bh){
 function drawChanceScene(){
   ctx.imageSmoothingEnabled=false;
   ctx.fillStyle='#000'; ctx.fillRect(0,0,W,H);
+  ctx.save();
+  if(chShakeT>0) ctx.translate(Math.round((Math.random()-0.5)*(3+chShakeT*9)),Math.round((Math.random()-0.5)*(3+chShakeT*9)));
   const top=Math.round(H*125/480), bot=Math.round(H*312/480), mh=bot-top;
   if(CHI.bg){
     const iw=CHI.bg.naturalWidth, ih=CHI.bg.naturalHeight, sh=Math.min(ih,iw*mh/W), sy=Math.max(0,Math.min(ih-sh,ih*0.07));
@@ -450,18 +501,58 @@ function drawChanceScene(){
     const hop=talking?Math.round(Math.abs(Math.sin(t*20))*2):0, tilt=talking?Math.sin(t*14)*0.03:0;
     ctx.save(); ctx.translate(W/2,bot+4); ctx.rotate(tilt); ctx.imageSmoothingEnabled=true; ctx.drawImage(CHI.boss,-(bw>>1),-bh-hop,bw,bh); ctx.imageSmoothingEnabled=false; ctx.restore();
   }
-  ctx.fillStyle='#000'; ctx.fillRect(0,0,W,top); ctx.fillRect(0,bot,W,H-bot);
-  const bx=8, bw2=W-16, by=bot+10, bh2=62;
+  ctx.fillStyle='#000'; ctx.fillRect(-8,-8,W+16,top+8); ctx.fillRect(-8,bot,W+16,H-bot+8);
+  if(chPh===2&&chMode==='talk'&&chPage===CH_INTRO.length-1){
+    const p=Math.min(1,chT/0.55), c1=2.2, c3=c1+1, e=1+c3*Math.pow(p-1,3)+c1*Math.pow(p-1,2);
+    const pulse=(p>=1)?1+0.05*Math.sin(chT*9):1, k=Math.max(0.02,e)*1.15*pulse, cx=W/2, cy=top+mh*0.42;
+    ctx.save(); ctx.beginPath(); ctx.rect(0,top,W,mh); ctx.clip();
+    ctx.fillStyle='rgba(0,0,0,'+(0.55*Math.min(1,chT/0.25))+')'; ctx.fillRect(0,top,W,mh);          // 배경 어둡게
+    const rp=Math.min(1,chT/0.5), N=14, rot=chT*0.9;                                                  // 회전하는 햇살 줄무늬
+    ctx.translate(cx,cy);
+    for(let a=0;a<N;a++){ const a0=rot+a*Math.PI*2/N, a1=a0+Math.PI/N; ctx.fillStyle=(a%2)?'rgba(255,210,63,0.30)':'rgba(196,22,28,0.30)';
+      ctx.beginPath(); ctx.moveTo(0,0); ctx.arc(0,0,190*rp,a0,a1); ctx.closePath(); ctx.fill(); }
+    ctx.rotate(-0.17); ctx.scale(k,k);
+    const S=3, str='QUIZ TIME!', w0=tw(str,S), ox=-(w0>>1);
+    for(let n=0;n<str.length;n++){ const ch=str[n], x=ox+n*6*S, by2=(p>=1)?Math.round(Math.sin(chT*11+n*0.7)*2):0, y=-10+by2;
+      text(ch,x+4,y+5,'#000000',S,'l');
+      textO(ch,x,y,(p>=1&&Math.floor(chT*8+n)%5===0)?'#ffffff':'#ffd23f','#c4161c',S,'l'); }
+    ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.rect(0,top,W,mh); ctx.clip();                                    // 반짝이
+    for(let s=0;s<14;s++){ const ph=(chT*1.6+s*0.37)%1, ang=s*2.4+Math.floor(chT*1.6+s*0.37), rr=40+((s*53)%70), sx=Math.round(cx+Math.cos(ang)*rr), sy=Math.round(cy+Math.sin(ang)*rr*0.6), z=ph<0.5?ph*2:(1-ph)*2;
+      if(z>0.3){ R(sx-1,sy,3,1,'#fff'); R(sx,sy-1,1,3,'#fff'); if(z>0.7){ R(sx-2,sy,5,1,'#ffd23f'); R(sx,sy-2,1,5,'#ffd23f'); } } }
+    if(chT<0.3){ ctx.fillStyle='rgba(255,255,255,'+(0.8*(1-chT/0.3))+')'; ctx.fillRect(0,top,W,mh); }  // 등장 순간 번쩍
+    ctx.restore();
+  }
+  const quizUI=(chMode==='quiz'), bx=8, bw2=W-16, by=bot+10, bh2=quizUI?60:62;
   pokeBox(bx,by,bw2,bh2);
-  if(chPh===2&&chTyped>=chLen&&Math.floor(t*3)%2){ const ax=bx+bw2-18, ay=by+bh2-17, INK='#181818'; R(ax,ay,7,1,INK); R(ax+1,ay+1,5,1,INK); R(ax+2,ay+2,3,1,INK); R(ax+3,ay+3,1,1,INK); }
+  if(chPh===2&&chTyped>=chLen&&chMode!=='quiz'&&Math.floor(t*3)%2){ const ax=bx+bw2-18, ay=by+bh2-17, INK='#181818'; R(ax,ay,7,1,INK); R(ax+1,ay+1,5,1,INK); R(ax+2,ay+2,3,1,INK); R(ax+3,ay+3,1,1,INK); }
   if(chPh>=2){
     let left=chTyped;
-    chLines.forEach((ln,i)=>{ const part=ln.slice(0,Math.max(0,Math.min(ln.length,left))); left-=ln.length; if(!part) return; korText(part,bx+13,by+8+i*16,'#181818',12,'l'); });
+    chLines.forEach((ln,i)=>{ const part=ln.slice(0,Math.max(0,Math.min(ln.length,left))); left-=ln.length; if(!part) return;
+      const hl=(chMode==='right'||chWrong.length>=2)&&chQ&&part.indexOf(chQ.o[chQ.a])>=0;      // 정답 키워드 강조
+      korTextF(part,bx+13,by+8+i*16,'#181818',CH_FS,'l'); });
   }
-  const r=proSkipRect();
-  R(r.x-1,r.y-1,r.w+2,r.h+2,'#000'); R(r.x,r.y,r.w,r.h,'#2a2a34'); R(r.x,r.y,r.w,1,'#6a6a7a'); R(r.x,r.y+r.h-2,r.w,2,'#14141a');
-  text('SKIP',r.x+5,r.y+6,'#ffffff',1,'l');
-  for(let k=0;k<2;k++){ const cx=r.x+r.w-15+k*6, cy=r.y+r.h/2|0; for(let i=0;i<4;i++){ R(cx+(i<3?i:5-i),cy-3+i,1,1,'#ffd23f'); R(cx+(i<3?i:5-i),cy+3-i,1,1,'#ffd23f'); } }
+  if(chPh===2&&chMode==='quiz'&&chOptsOn){
+    const rs=chOptRects(), last=(chWrong.length>=2);
+    for(let i=0;i<3;i++){
+      const r=rs[i], wrong=chWrong.includes(i), INK='#181818';
+      ctx.globalAlpha=wrong?0.32:1;
+      R(r.x,r.y,r.w,r.h,'#f4f4ec'); R(r.x,r.y,1,1,'#000'); R(r.x+r.w-1,r.y,1,1,'#000'); R(r.x,r.y+r.h-1,1,1,'#000'); R(r.x+r.w-1,r.y+r.h-1,1,1,'#000');
+      const bc=(last&&!wrong&&Math.floor(t*4)%2)?'#e8a000':INK;
+      R(r.x+2,r.y+1,r.w-4,1,bc); R(r.x+2,r.y+r.h-2,r.w-4,1,bc); R(r.x+1,r.y+2,1,r.h-4,bc); R(r.x+r.w-2,r.y+2,1,r.h-4,bc);
+      R(r.x+3,r.y+r.h-1,r.w-6,1,'#8a8a80');
+      const lb=chQ.o[chOrder[i]], sp=lb.indexOf(' '), ls=sp>0?[lb.slice(0,sp),lb.slice(sp+1)]:[lb];
+      ls.forEach((s,k)=>korTextF(s,r.x+(r.w>>1),r.y+(ls.length===1?9:3)+k*14,INK,12,'c'));
+      ctx.globalAlpha=1;
+    }
+  }
+  if(chMode==='talk'){
+    const r=proSkipRect();
+    R(r.x-1,r.y-1,r.w+2,r.h+2,'#000'); R(r.x,r.y,r.w,r.h,'#2a2a34'); R(r.x,r.y,r.w,1,'#6a6a7a'); R(r.x,r.y+r.h-2,r.w,2,'#14141a');
+    text('SKIP',r.x+5,r.y+6,'#ffffff',1,'l');
+    for(let k=0;k<2;k++){ const cx=r.x+r.w-15+k*6, cy=r.y+r.h/2|0; for(let i=0;i<4;i++){ R(cx+(i<3?i:5-i),cy-3+i,1,1,'#ffd23f'); R(cx+(i<3?i:5-i),cy+3-i,1,1,'#ffd23f'); } }
+  }
+  ctx.restore();
 }
 function drawChance(){
   if(chPh===0) drawSwirl(chT/CH_SW);
@@ -535,10 +626,16 @@ async function shareReceipt(){
   }catch(e){ if(e&&e.name==='AbortError') return; }
   try{ await navigator.clipboard.writeText(text); toast('COPIED!'); }catch(e){ saveReceipt(); }
 }
+let igReq=false;
+const IG_URL='https://www.instagram.com/craft_peepee/';
+function openIG(){      // 사용자 터치가 끝난 시점에 새 탭으로 열기 (팝업 차단 회피)
+  try{ const a=document.createElement('a'); a.href=IG_URL; a.target='_blank'; a.rel='noopener noreferrer'; a.style.display='none'; document.body.appendChild(a); a.click(); a.remove(); }catch(e){}
+}
 function uiTap(p){
   if(rk.mode) return rkTap(p);
   if(state==='title'&&hitR(p,rkTitleBtn())){ rkOpen('board'); return true; }
   if((state==='over'||state==='clear')&&recBtns&&recBtns.rank&&overT>1.1&&hitR(p,recBtns.rank)){ rkPrompt(true); return true; }
+  if((state==='over'||state==='clear')&&recBtns&&recBtns.ig&&overT>1.1&&hitR(p,recBtns.ig)){ igReq=true; btnT=performance.now(); return true; }
   if(state==='play'){
     if(paused){
       const b=pauseBtns();
@@ -623,7 +720,7 @@ document.addEventListener('touchstart',e=>{
   for(const tt of e.changedTouches){
     const pp=ptOf(tt.clientX,tt.clientY);
     if(state==='prologue'){ if(inProSkip(pp)) startGame(true); continue; }
-    if(state==='chance'){ if(chPh===2){ if(inProSkip(pp)) chEnd(); else chanceTap(); } continue; }
+    if(state==='chance'){ if(chPh===2){ if(chMode==='talk'&&inProSkip(pp)) chEnterQuiz(); else chanceTap(pp); } continue; }
     if(uiTap(pp)){ iconT=performance.now(); continue; }
     if(pp.x<20&&pp.y>=40&&pp.y<TOP_H){toggleMusic();iconT=performance.now();continue;}
     if(state==='play'){
@@ -636,6 +733,7 @@ document.addEventListener('touchstart',e=>{
 },{passive:false});
 document.addEventListener('touchmove',e=>{if(e.target===rkIn) return; e.preventDefault(); for(const tt of e.changedTouches) petRub(tt.identifier,ptOf(tt.clientX,tt.clientY),false); syncTouches(e);},{passive:false});
 document.addEventListener('touchend',e=>{
+  if(igReq){ igReq=false; openIG(); }
   if(e.target===rkIn) return;      // 닉네임 입력창은 브라우저가 직접 처리(키보드 표시)
   if(rk.focusReq){ rk.focusReq=false; try{ rkIn.value=rk.name; rkIn.focus({preventScroll:true}); rkIn.select(); }catch(er){} }
   for(const tt of e.changedTouches) rubLast.delete(tt.identifier);
@@ -649,13 +747,14 @@ document.addEventListener('mousedown',e=>{
   initAudio();
   const pm=ptOf(e.clientX,e.clientY);
   if(state==='prologue'){ if(inProSkip(pm)) startGame(true); return; }
-  if(state==='chance'){ if(chPh===2){ if(inProSkip(pm)) chEnd(); else chanceTap(); } return; }
+  if(state==='chance'){ if(chPh===2){ if(chMode==='talk'&&inProSkip(pm)) chEnterQuiz(); else chanceTap(pm); } return; }
   if(uiTap(pm)){ iconT=performance.now(); return; }
   if(pm.x<20&&pm.y>=40&&pm.y<TOP_H){toggleMusic();iconT=performance.now();return;}
   if(state==='play'){let l=laneOfPoint(pm); if(l>=0&&glasses[l].kind==='milko'&&pm.y<tapTop) l=-1; mouseLane=l; if(l>=0) sojuTap(l); sojuHit(pm); petRub('m',pm,true);}
 });
 document.addEventListener('mousemove',e=>{ if(performance.now()-lastTouch<800||!rubLast.has('m')) return; petRub('m',ptOf(e.clientX,e.clientY),false); });
 document.addEventListener('mouseup',e=>{
+  if(igReq){ igReq=false; openIG(); }
   if(e.target===rkIn) return;      // 닉네임 입력창은 브라우저가 직접 처리(키보드 표시)
   if(rk.focusReq){ rk.focusReq=false; try{ rkIn.value=rk.name; rkIn.focus({preventScroll:true}); rkIn.select(); }catch(er){} }
   if(performance.now()-lastTouch<800) return;
@@ -1704,13 +1803,20 @@ function drawReceipt(opt){
   layout(true);
   ctx.restore();
   if(EXP) return {bottom:PY+ph};
-  const by=Math.min(H-30,PY+ph+8);
+  const by=Math.min(H-54,PY+ph+8);
   if(overT>1.1){
-    recBtns={retry:{x:W/2-80,y:by,w:98,h:21},rank:{x:W/2+22,y:by,w:58,h:21}};
+    recBtns={retry:{x:W/2-80,y:by,w:98,h:21},rank:{x:W/2+22,y:by,w:58,h:21},ig:{x:W/2-80,y:by+25,w:160,h:21}};
     { const r=recBtns.retry, bl=Math.floor(t*2)%2;
       R(r.x-1,r.y-1,r.w+2,r.h+2,'#000'); R(r.x,r.y,r.w,r.h,'#d83a2a'); R(r.x,r.y,r.w,2,'#ff7a5a'); R(r.x,r.y+r.h-3,r.w,3,'#8a1c1c');
       text('RETRY',r.x+(r.w>>1),r.y+4,bl?'#ffffff':'#ffe27a',2,'c');
       const q=recBtns.rank; R(q.x-1,q.y-1,q.w+2,q.h+2,'#000'); R(q.x,q.y,q.w,q.h,'#e8b830'); R(q.x,q.y,q.w,2,'#ffe27a'); R(q.x,q.y+q.h-3,q.w,3,'#b08410'); text('RANK',q.x+(q.w>>1),q.y+4,'#3a2200',2,'c'); }
+    { const g=recBtns.ig, cs=['#833ab4','#b5307f','#e1306c','#fd5949','#fcaf45'];      // 인스타그램 그라데이션 버튼
+      R(g.x-1,g.y-1,g.w+2,g.h+2,'#000');
+      for(let x=0;x<g.w;x+=4){ const c=cs[Math.min(cs.length-1,Math.floor(x/g.w*cs.length))]; R(g.x+x,g.y,Math.min(4,g.w-x),g.h,c); }
+      R(g.x,g.y,g.w,2,'rgba(255,255,255,0.35)'); R(g.x,g.y+g.h-3,g.w,3,'rgba(0,0,0,0.3)');
+      const ix=g.x+12, iy=g.y+5, W2='#ffffff';      // 카메라 아이콘
+      R(ix+1,iy,9,1,W2); R(ix+1,iy+10,9,1,W2); R(ix,iy+1,1,9,W2); R(ix+10,iy+1,1,9,W2); R(ix+4,iy+3,3,1,W2); R(ix+3,iy+4,1,3,W2); R(ix+7,iy+4,1,3,W2); R(ix+4,iy+7,3,1,W2); R(ix+8,iy+2,1,1,W2);
+      textO('INSTAGRAM',g.x+(g.w>>1)+8,g.y+4,'#ffffff','#5a1040',2,'c'); }
   }
   if(toastT>0){ const w=tw(toastMsg,1)+14; R(((W-w)>>1)-1,0,w+2,16,'#000'); R((W-w)>>1,1,w,14,'#2a1708'); text(toastMsg,W>>1,5,'#ffe27a',1,'c'); }
 }
