@@ -399,7 +399,17 @@ function startChance(){
   for(const g of glasses){ g.wasPouring=false; g.pressT=0; g.pressBeer=0; g.pressFoam=0; }
   for(let i=0;i<4;i++) pourSnd(i,false,1,0,0);      // 따르던 소리가 기회 페이지까지 이어지지 않도록 끊음
   state='chance'; chPh=0; chT=0; chPage=0; chTyped=0; chWait=0; chMode='talk'; chQ=null; chWrong=[]; chOptsOn=false; chShakeT=0;
-  tone(180,CH_SW,'sine',0.06,1400,0);
+  tone(180,CH_SW,'sine',0.06,1400,0); chEnterSfx();
+}
+function chEnterSfx(){      // 보너스 페이지 진입 효과음: 반짝 상승음 → 소용돌이 → 등장 화음
+  const N=[523,659,784,1047,1319,1568];
+  N.forEach((f,i)=>{ tone(f,0.09,'square',0.045,null,i*0.062); tone(f*2,0.05,'sine',0.02,null,i*0.062); });
+  tone(300,0.5,'sine',0.05,1800,0.42);
+  if(AC) noiseHit(AC.currentTime+0.42,0.45,0.1,2600);
+  tone(1047,0.5,'triangle',0.05,null,CH_SW);
+  tone(1319,0.5,'triangle',0.045,null,CH_SW+0.02);
+  tone(1568,0.6,'triangle',0.04,null,CH_SW+0.04);
+  tone(2093,0.35,'sine',0.03,null,CH_SW+0.12);
 }
 /* 시안성 도트 글씨: 2배 해상도로 그려 이진화한 뒤 절반 크기로 표시 → 도트 느낌은 유지하면서 획 뭉침이 적음 */
 const korFC={};
