@@ -122,15 +122,18 @@ function korText(str,x,y,col,size,align){      // 인게임 한글: 1x 해상도
 }
 
 /* ---------------- audio (Web Audio: 효과음 / 맥주 따르는 소리 / 8비트 BGM) ---------------- */
-let AC=null, sfxBus=null, musBus=null, noiseBuf=null;
+let MASTER=null, AC=null, sfxBus=null, musBus=null, noiseBuf=null;
 let musicOn=true; try{musicOn=localStorage.getItem('cp_music')!=='0';}catch(e){}
 function initAudio(){
   try{
     if(!AC){const C=window.AudioContext||window.webkitAudioContext; if(C) AC=new C();}
     if(AC&&AC.state==='suspended') AC.resume();
     if(AC&&!sfxBus){
-      sfxBus=AC.createGain(); sfxBus.gain.value=1; sfxBus.connect(AC.destination);
-      musBus=AC.createGain(); musBus.gain.value=musicOn?0.5:0; musBus.connect(AC.destination);
+      MASTER=AC.createGain(); MASTER.gain.value=2.3;                                   // 전체 음량 상향 (모바일 웹게임 평균 수준) + 클리핑 방지 컴프레서
+      const cmp=AC.createDynamicsCompressor(); cmp.threshold.value=-12; cmp.knee.value=10; cmp.ratio.value=6; cmp.attack.value=0.003; cmp.release.value=0.2;
+      MASTER.connect(cmp); cmp.connect(AC.destination);
+      sfxBus=AC.createGain(); sfxBus.gain.value=1; sfxBus.connect((MASTER||AC.destination));
+      musBus=AC.createGain(); musBus.gain.value=musicOn?0.5:0; musBus.connect((MASTER||AC.destination));
       noiseBuf=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);
       const d=noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
     }
@@ -144,7 +147,7 @@ function voice(f,t0,dur,type,vol,bus,f2){
     if(f2) o.frequency.exponentialRampToValueAtTime(f2,t0+dur);
     g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(vol,t0+0.006);
     g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
-    o.connect(g); g.connect(bus||sfxBus||AC.destination); o.start(t0); o.stop(t0+dur+0.03);
+    o.connect(g); g.connect(bus||sfxBus||(MASTER||AC.destination)); o.start(t0); o.stop(t0+dur+0.03);
   }catch(e){}
 }
 function tone(f,d,type,v,f2,delay){
@@ -154,7 +157,7 @@ function tone(f,d,type,v,f2,delay){
     o.type=type||'square'; o.frequency.setValueAtTime(f,t0);
     if(f2) o.frequency.exponentialRampToValueAtTime(f2,t0+d);
     g.gain.setValueAtTime(v||0.05,t0); g.gain.exponentialRampToValueAtTime(0.0001,t0+d);
-    o.connect(g); g.connect(sfxBus||AC.destination); o.start(t0); o.stop(t0+d+0.03);
+    o.connect(g); g.connect(sfxBus||(MASTER||AC.destination)); o.start(t0); o.stop(t0+d+0.03);
   }catch(e){}
 }
 function toneD(f,d,type,v,f2,delay){      // sfx 버스를 거치지 않는 직접 출력 (게임오버 멜로디 전용)
@@ -164,7 +167,7 @@ function toneD(f,d,type,v,f2,delay){      // sfx 버스를 거치지 않는 직�
     o.type=type||'sine'; o.frequency.setValueAtTime(f,t0);
     if(f2) o.frequency.exponentialRampToValueAtTime(f2,t0+d);
     g.gain.setValueAtTime(0.0001,t0); g.gain.linearRampToValueAtTime(v||0.06,t0+0.03); g.gain.exponentialRampToValueAtTime(0.0001,t0+d);
-    o.connect(g); g.connect(AC.destination); o.start(t0); o.stop(t0+d+0.03);
+    o.connect(g); g.connect((MASTER||AC.destination)); o.start(t0); o.stop(t0+d+0.03);
   }catch(e){}
 }
 function noiseHit(t0,dur,vol,hp,bus){
@@ -185,7 +188,7 @@ function formantVoice(t0,dur,f0,f1,f2,fc0,fc1,q,vol,type){
     o.type=type||'sawtooth'; o.frequency.setValueAtTime(f0,t0); o.frequency.linearRampToValueAtTime(f1,t0+dur*0.45); o.frequency.linearRampToValueAtTime(f2,t0+dur);
     bp.type='bandpass'; bp.Q.value=q; bp.frequency.setValueAtTime(fc0,t0); bp.frequency.linearRampToValueAtTime(fc1,t0+dur*0.6);
     g.gain.setValueAtTime(0.0001,t0); g.gain.linearRampToValueAtTime(vol,t0+dur*0.12); g.gain.setValueAtTime(vol,t0+dur*0.7); g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
-    o.connect(bp); bp.connect(g); g.connect(sfxBus||AC.destination); o.start(t0); o.stop(t0+dur+0.03);
+    o.connect(bp); bp.connect(g); g.connect(sfxBus||(MASTER||AC.destination)); o.start(t0); o.stop(t0+dur+0.03);
   }catch(e){}
 }
 function meow(){ if(!AC) return; const t=AC.currentTime; formantVoice(t,0.55,620,980,520,900,2400,5,0.13); formantVoice(t,0.55,1240,1960,1040,1800,3200,6,0.05,'square'); }
