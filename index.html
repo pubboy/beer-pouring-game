@@ -381,11 +381,13 @@ const CH_QUIZ=[
   {q:'크래프트피피에서 무조건 먹어야 하는것은?',o:['페스츄리 피자','슈퍼 도리토스','오리지널 칩스'],a:0},
   {q:'크래프트피피에서 마실 수 있는 것은?',o:['카스','IPA','참이슬'],a:1}
 ];
-const CH_DEF=JSON.stringify({intro:CH_INTRO,quiz:CH_QUIZ});
+const CH_MSG={right:'정답입니다! 기회 한 번 더 드립니다. 최고의 매출을 위해 GO!GO!',wrong:'다시한번 골라 보세요!',last:'하하, 이제 하나 남았네요. 정답은 {정답}! 이 정도면 외우셨죠?'};
+const CH_DEF=JSON.stringify({intro:CH_INTRO,quiz:CH_QUIZ,msgs:CH_MSG});
 let chanceUsed=false, chPh=0, chT=0, chPage=0, chTyped=0, chWait=0, chSnap=null, chLines=[], chLen=0, chMode='talk', chQ=null, chOrder=[0,1,2], chWrong=[], chShakeT=0, chOptsOn=false;
 const CH_SW=0.9, CH_FS=13;
 function chCapture(){ if(!chSnap) chSnap=document.createElement('canvas'); chSnap.width=cv.width; chSnap.height=cv.height; chSnap.getContext('2d').drawImage(cv,0,0); }
-let dying=0;
+let dying=0, rushOn=false;
+function bonusRush(){ return round===3&&!chanceUsed&&!tut&&roundLeft>0&&roundLeft<=15; }      // 3라운드 마지막 15초: 보너스 페이지 유도 난이도
 function gameOver(){
   if(!chanceUsed&&!tut){ if(dying<=0){ dying=1.2; flashT=0.35; flashCol='#ff2a2a'; shakeT=0.6; } }      // 붉게 변한 손님(BAD) 연출을 보여준 뒤 기회 페이지로
   else finish('over');
@@ -399,17 +401,7 @@ function startChance(){
   for(const g of glasses){ g.wasPouring=false; g.pressT=0; g.pressBeer=0; g.pressFoam=0; }
   for(let i=0;i<4;i++) pourSnd(i,false,1,0,0);      // 따르던 소리가 기회 페이지까지 이어지지 않도록 끊음
   state='chance'; chPh=0; chT=0; chPage=0; chTyped=0; chWait=0; chMode='talk'; chQ=null; chWrong=[]; chOptsOn=false; chShakeT=0;
-  tone(180,CH_SW,'sine',0.06,1400,0); chEnterSfx();
-}
-function chEnterSfx(){      // 보너스 페이지 진입 효과음: 반짝 상승음 → 소용돌이 → 등장 화음
-  const N=[523,659,784,1047,1319,1568];
-  N.forEach((f,i)=>{ tone(f,0.09,'square',0.045,null,i*0.062); tone(f*2,0.05,'sine',0.02,null,i*0.062); });
-  tone(300,0.5,'sine',0.05,1800,0.42);
-  if(AC) noiseHit(AC.currentTime+0.42,0.45,0.1,2600);
-  tone(1047,0.5,'triangle',0.05,null,CH_SW);
-  tone(1319,0.5,'triangle',0.045,null,CH_SW+0.02);
-  tone(1568,0.6,'triangle',0.04,null,CH_SW+0.04);
-  tone(2093,0.35,'sine',0.03,null,CH_SW+0.12);
+  tone(180,CH_SW,'sine',0.05,1400,0);      // 1번 = 3번(나갈 때)과 같은 소리
 }
 /* 시안성 도트 글씨: 2배 해상도로 그려 이진화한 뒤 절반 크기로 표시 → 도트 느낌은 유지하면서 획 뭉침이 적음 */
 const korFC={};
@@ -443,7 +435,7 @@ function chEnterQuiz(){
   chSetText(chQ.q);
 }
 function chNext(){ if(chPage>=CH_INTRO.length-1) chEnterQuiz(); else chSetPage(chPage+1); }
-function chEnd(){ chPh=3; chT=0; tone(1400,CH_SW,'sine',0.05,180,0); vib(VIB_SWIRL_OUT); }
+function chEnd(){ chPh=3; chT=0; tone(180,CH_SW,'sine',0.05,1400,0); vib(VIB_SWIRL_OUT); }
 function chOptRects(){
   const bot=Math.round(H*330/480), oy=bot+14+60+6, bw=Math.floor((W-16-8)/3), r=[];
   for(let i=0;i<3;i++) r.push({x:8+i*(bw+4),y:oy,w:bw,h:36});
@@ -452,11 +444,11 @@ function chOptRects(){
 function chPick(i){
   const idx=chOrder[i];
   if(idx===chQ.a){
-    chMode='right'; chOptsOn=false; chSetText('정답입니다! 기회 한 번 더 드립니다. 최고의 매출을 위해 GO!GO!');
+    chMode='right'; chOptsOn=false; chSetText(CH_MSG.right);
     tone(784,0.1,'square',0.05,null,0); tone(988,0.1,'square',0.05,null,0.09); tone(1319,0.12,'square',0.05,null,0.18); tone(1568,0.3,'square',0.05,null,0.28); vib([40,30,40]);
   } else {
     chWrong.push(i); tone(200,0.28,'square',0.06,90,0); tone(150,0.28,'sawtooth',0.04,70,0); vib(70);
-    chSetText(chWrong.length>=2?'하하, 이제 하나 남았네요. 정답은 '+chQ.o[chQ.a]+'! 이 정도면 외우셨죠?':'다시한번 골라 보세요!');
+    chSetText(chWrong.length>=2?CH_MSG.last.split('{정답}').join(chQ.o[chQ.a]):CH_MSG.wrong);
   }
 }
 function chanceTap(p){
@@ -471,7 +463,8 @@ function retryRound(){
   beginRound(round); introPending=0; pendingTut=0; hold=0; holdCust=null;      // 같은 라운드를 목숨 1개로 다시 시작
   spawnT=1.0; bannerT=2.0; bannerText='ROUND '+round; bannerSub='LAST CHANCE! GO!GO!';
   if(sfxBus){ try{ sfxBus.gain.cancelScheduledValues(AC.currentTime); sfxBus.gain.setValueAtTime(1,AC.currentTime); }catch(e){} }
-  tone(523,0.1,'square',0.05,null,0); tone(659,0.1,'square',0.05,null,0.1); tone(784,0.18,'square',0.05,null,0.2); tone(1047,0.3,'square',0.05,null,0.34);
+}
+function retryAudio(){      // 소용돌이로 인게임이 나타난 뒤에 라운드 시작음 + 배경음악
   startMusic();
 }
 function updateChance(dt){
@@ -485,7 +478,11 @@ function updateChance(dt){
       if(chMode==='quiz') chOptsOn=true;
       else { chWait+=dt; if(chMode==='talk'&&chWait>=2.4) chNext(); else if(chMode==='right'&&chWait>=1.5) chEnd(); }
     }
-  } else if(chPh===3){ if(chT>=CH_SW) retryRound(); }
+  } else if(chPh===3){
+    if(chT>=CH_SW){      // 라운드 복귀: 인게임 화면을 한 프레임 그려 두고, 소용돌이로 풀려 나오며 보여줌
+      retryRound(); render(); chCapture(); state='chance'; chPh=4; chT=0; vib(VIB_SWIRL_IN); tone(1400,CH_SW,'sine',0.05,180,0);
+    }
+  } else if(chPh===4){ if(chT>=CH_SW){ state='play'; retryAudio(); } }
 }
 function drawSwirl(p){      // p: 0=화면 그대로, 1=소용돌이로 빨려 들어가 사라짐
   ctx.imageSmoothingEnabled=false;
@@ -520,7 +517,7 @@ function drawChanceScene(){
   }
   const talking=(chPh===2&&chTyped<chLen);
   if(CHI.boss){
-    const bw=Math.round(CHI.boss.naturalWidth*0.66), bh=Math.round(CHI.boss.naturalHeight*0.66);
+    const bw=Math.round(CHI.boss.naturalWidth*0.99), bh=Math.round(CHI.boss.naturalHeight*0.99);
     const hop=talking?Math.round(Math.abs(Math.sin(t*20))*2):0, tilt=talking?Math.sin(t*14)*0.03:0;
     ctx.save(); ctx.translate(W/2,bot+4); ctx.rotate(tilt); ctx.imageSmoothingEnabled=true; ctx.drawImage(CHI.boss,-(bw>>1),-bh-hop,bw,bh); ctx.imageSmoothingEnabled=false; ctx.restore();
   }
@@ -581,6 +578,7 @@ function drawChance(){
   if(chPh===0) drawSwirl(chT/CH_SW);
   else if(chPh===1){ drawChanceScene(); chCapture(); drawSwirl(1-clamp(chT/CH_SW,0,1)); }
   else if(chPh===2) drawChanceScene();
+  else if(chPh===4){ ctx.imageSmoothingEnabled=false; ctx.drawImage(chSnap,0,0,W,H); drawSwirl(1-clamp(chT/CH_SW,0,1)); }
   else drawSwirl(chT/CH_SW);
 }
 let ST=null; function newStats(){ ST={cups:[0,0,0,0,0],base:[0,0,0,0,0],perf:0,perfB:0,good:0,goodB:0,soso:0,bad:0,miss:0,comboB:0,maxC:0,soju:0,sojuB:0,hh:0,hhB:0,great:0,greatB:0}; }
@@ -825,6 +823,8 @@ function chApplyCfg(c){
     const intro=chArr(c.intro).map(s=>String(s==null?'':s).replace(/\r/g,'').trim()); if(intro.length!==4||intro.some(s=>!s)) return false;
     const quiz=chArr(c.quiz).map(x=>({q:String(x&&x.q||'').trim(),o:chArr(x&&x.o).map(s=>String(s==null?'':s).trim()),a:(x&&x.a)|0}));
     if(!quiz.length||quiz.some(x=>!x.q||x.o.length!==3||x.o.some(s=>!s)||x.a<0||x.a>2)) return false;
+    const m=c.msgs&&typeof c.msgs==='object'?c.msgs:null;
+    if(m){ for(const k of ['right','wrong','last']){ const s=String(m[k]==null?'':m[k]).replace(/\r/g,'').trim(); if(s) CH_MSG[k]=s; } }
     CH_INTRO.length=0; intro.forEach(s=>CH_INTRO.push(s)); CH_QUIZ.length=0; quiz.forEach(x=>CH_QUIZ.push(x)); return true;
   }catch(e){ return false; }
 }
@@ -837,7 +837,7 @@ async function chLoadCfg(){
   if(FB_URL){ try{ const r=await rkFetch(rkBase()+'/config/chance.json'); if(r.ok){ const c=await r.json(); if(c&&chApplyCfg(c)){ try{ localStorage.setItem('cp_chance_cfg',JSON.stringify(c)); }catch(e){} } } }catch(e){} }
 }
 function admChance(body){
-  const intro=CH_INTRO.slice(), quiz=CH_QUIZ.map(x=>({q:x.q,o:x.o.slice(),a:x.a}));
+  const intro=CH_INTRO.slice(), quiz=CH_QUIZ.map(x=>({q:x.q,o:x.o.slice(),a:x.a})), msgs=Object.assign({},CH_MSG);
   const st=ah('div','min-height:22px;margin:6px 0');
   const say=(m,bad)=>{ st.textContent=m; st.style.color=bad?'#ff7a7a':'#8fe28f'; };
   body.append(ah('div','color:#bbb;font-size:12px','※ 대사는 자동 줄바꿈되며, 직접 줄을 바꾸면 그대로 나옵니다(최대 3줄 권장). 보기는 한 칸에 6글자 안팎을 권장하며, 띄어쓰기에서 두 줄로 나뉩니다. 정답은 라디오 버튼으로 선택하세요.'));
@@ -863,12 +863,15 @@ function admChance(body){
   };
   renderQ();
   const save=async()=>{
-    const cfg={intro:tIn.map(t=>t.value.replace(/\r/g,'').trim()),quiz:quiz.map(x=>({q:x.q.trim(),o:x.o.map(s=>s.trim()),a:x.a}))};
-    if(cfg.intro.some(s=>!s)){ say('멘트를 모두 입력해 주세요',1); return; }
+    const cfg={msgs:{right:mIn.right.value.replace(/\r/g,'').trim(),wrong:mIn.wrong.value.replace(/\r/g,'').trim(),last:mIn.last.value.replace(/\r/g,'').trim()},intro:tIn.map(t=>t.value.replace(/\r/g,'').trim()),quiz:quiz.map(x=>({q:x.q.trim(),o:x.o.map(s=>s.trim()),a:x.a}))};
+    if(cfg.intro.some(s=>!s)||!cfg.msgs.right||!cfg.msgs.wrong||!cfg.msgs.last){ say('멘트를 모두 입력해 주세요',1); return; }
     if(cfg.quiz.some(x=>!x.q||x.o.some(s=>!s))){ say('문제와 보기 3개를 모두 입력해 주세요',1); return; }
     if(!chApplyCfg(cfg)){ say('내용을 확인해 주세요',1); return; }
     say('저장 중...'); try{ await chSaveCfg(cfg); say('저장했어요! 다음 보너스 페이지부터 바로 적용돼요'); }catch(e){ say('서버 저장 실패: '+((e&&e.message)||e)+' (이 기기에는 적용됨)',1); }
   };
+  body.append(ah('h3','margin:14px 0 4px;color:#ffd23f;font-size:15px','퀴즈 결과 멘트'));
+  const MLAB={right:'정답을 맞췄을 때 (마지막 멘트)',wrong:'오답일 때',last:'보기가 하나 남았을 때  ({정답} 자리에 정답이 들어가요)'};
+  const mIn={}; ['right','wrong','last'].forEach(k=>{ const ta=ah('textarea',A_I+';height:64px;resize:vertical'); ta.value=msgs[k]; mIn[k]=ta; body.append(ah('div','font-size:12px;color:#aaa',MLAB[k]),ta); });
   body.append(abtn('+ 문제 추가',A_G,()=>{ quiz.push({q:'',o:['','',''],a:0}); renderQ(); }),
     abtn('저장',A_B,save),
     abtn('기본값으로 되돌리기',A_R,()=>admConfirm('멘트와 퀴즈를 처음 기본값으로\n되돌릴까요?',async()=>{ const d=JSON.parse(CH_DEF); chApplyCfg(d); try{ await chSaveCfg(d); }catch(e){} admMain('chance'); },'되돌리기')),
@@ -2029,7 +2032,7 @@ function drawFloaters(){
 /* ---------------- game logic ---------------- */
 function floater(x,y,tx,col,s){floaters.push({x,y,text:tx,col,life:1.7,s:s||1});}
 function startGame(tutorial){
-  tutLife=null;
+  tutLife=null; rushOn=false;
   initAudio(); resetInputs(); paused=false; recFile=null; recPrep=false; recBtns=null;
   if(sfxBus){ try{ sfxBus.gain.cancelScheduledValues(AC.currentTime); sfxBus.gain.setValueAtTime(1,AC.currentTime); }catch(e){} }
   chanceUsed=false; state='play'; tips=0; lives=3; round=1; roundLeft=ROUND_T; customers=[]; floaters=[]; parts=[]; combo=0; rush=null; rushDone=false; comboSeen=0;
@@ -2130,11 +2133,13 @@ function arrive(c){
   }
   if(c.kind==='soju'){
     c.pmax=c.patience=D.sojuT; c.expr='wait';
+    if(bonusRush()) c.pmax=c.patience=1.8;
     g.state='idle'; g.cust=null; g.locked=true;
     tone(1320,0.06,'square',0.03);tone(990,0.08,'square',0.03,null,0.06);
     return;
   }
   c.pmax=c.patience=D.pat*(0.85+Math.random()*0.3)*(c.kind==='alien'?1.7:1);
+  if(bonusRush()) c.pmax=c.patience=1.3;
   Object.assign(g,{state:'fill',kind:c.kind,beer:0,foam:0,pressT:0,pressBeer:0,pressFoam:0,locked:false,wasPouring:false,idleT:0,taps:0,st:0,tick:0,hp:0,cust:c,
     mult:2+3*Math.pow(Math.random(),1.25),needRelease:laneActive(c.lane)});
   tone(1320,0.08,'square',0.03);
@@ -2336,8 +2341,11 @@ function update(dt){
   }
   if(state==='play'){
     const D=DIFF[round-1]; if(!hold) spawnT-=dt;
-    if(!hold&&!tut&&roundLeft>SPAWN_CUTOFF&&customers.length<(rush?4:D.max)&&spawnT<=0){
-      spawn(); spawnT=D.gap*(rush?0.4:1)*(0.7+Math.random()*0.6);
+    if(bonusRush()){
+      if(!rushOn){ rushOn=true; for(const c of customers) if(c.state==='wait'&&c.kind!=='pet'){ c.patience=Math.min(c.patience,1.6); c.pmax=Math.min(c.pmax,1.6); } }
+    } else rushOn=false;
+    if(!hold&&!tut&&roundLeft>SPAWN_CUTOFF&&customers.length<((rush||bonusRush())?4:D.max)&&spawnT<=0){
+      spawn(); spawnT=D.gap*(rush?0.4:1)*(bonusRush()?0.4:1)*(0.7+Math.random()*0.6);
       if(customers.length===0) spawnT=0.5;
     }
   }
