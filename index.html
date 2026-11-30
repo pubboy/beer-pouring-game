@@ -9,6 +9,7 @@
 <title>CRAFT PEEPEE - 16BIT POUR</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
+#admUI,#admUI *{touch-action:auto;-webkit-user-select:text;user-select:text;overscroll-behavior:contain}
 html,body{width:100%;height:100%;overflow:hidden;background:#000;overscroll-behavior:none;position:fixed;top:0;left:0}
 #wrap{position:absolute;left:50%;top:0;transform:translateX(-50%);width:100vw;height:100vh;height:100dvh;background:#000;touch-action:none}
 canvas{display:block;width:100%;height:100%;touch-action:none;image-rendering:crisp-edges;image-rendering:-moz-crisp-edges;image-rendering:pixelated}
@@ -421,7 +422,7 @@ function wrapKor(str,maxW){
   for(const w of str.split(' ')){ const tryS=cur?cur+' '+w:w; if(cur&&korW(tryS,CH_FS)>maxW){ out.push(cur); cur=w; } else cur=tryS; }
   if(cur) out.push(cur); return out;
 }
-function chSetText(s){ chT=0; chTyped=0; chWait=0; chLines=wrapKor(s,W-16-26); chLen=chLines.join('').length; }
+function chSetText(s){ chT=0; chTyped=0; chWait=0; chLines=[]; String(s).split('\n').forEach(seg=>{ const w=wrapKor(seg.trim(),W-16-26); chLines=chLines.concat(w.length?w:['']); }); chLen=chLines.join('').length; }
 function chSetPage(i){
   chPage=i; chSetText(CH_INTRO[i]);
   if(i===CH_INTRO.length-1){ chShakeT=1.3; vib([80,30,80,30,80,30,160,40,240]); tone(60,0.7,'sawtooth',0.08,35,0); tone(200,0.45,'square',0.05,900,0); tone(1800,0.15,'square',0.05,null,0.5); tone(120,0.5,'sawtooth',0.07,40,0.55); tone(1000,0.1,'square',0.05,null,0.05); tone(1500,0.18,'square',0.05,null,0.12); }      // 퀴즈 타임! 화면 흔들림 + 진동
@@ -744,8 +745,8 @@ function abtn(txt,sty,fn){ const b=ah('button',sty,txt); b.type='button'; b.addE
 function admClose(){ if(admEl){ admEl.remove(); admEl=null; } admOpen=false; paused=admWasPaused; }
 function admOpenUI(){
   if(admOpen) return; admOpen=true; admWasPaused=paused; if(state==='play') paused=true;
-  admEl=ah('div','position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:rgba(14,10,22,.97);color:#eee;font:14px/1.45 -apple-system,"Malgun Gothic","Noto Sans KR",sans-serif;overflow:auto;-webkit-overflow-scrolling:touch;padding:14px;box-sizing:border-box');
-  document.body.appendChild(admEl); admLogin();
+  admEl=ah('div','position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:rgba(14,10,22,.97);color:#eee;font:14px/1.45 -apple-system,"Malgun Gothic","Noto Sans KR",sans-serif;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 14px 90px;box-sizing:border-box');
+  admEl.id='admUI'; document.body.appendChild(admEl); admLogin();
 }
 function admLogin(){
   admEl.textContent='';
@@ -761,7 +762,7 @@ function admMain(tab){
   const head=ah('div','display:flex;justify-content:space-between;align-items:center;margin-bottom:8px');
   head.append(ah('h2','margin:0;color:#ffd23f;font-size:18px','관리자 모드'),abtn('닫기',A_G,admClose));
   const tabs=ah('div','margin-bottom:10px');
-  tabs.append(abtn('랭킹 관리',tab==='chance'?A_G:A_B,()=>admMain('rank')),abtn('기회 페이지 편집',tab==='chance'?A_B:A_G,()=>admMain('chance')));
+  tabs.append(abtn('랭킹 관리',tab==='chance'?A_G:A_B,()=>admMain('rank')),abtn('보너스 페이지 편집',tab==='chance'?A_B:A_G,()=>admMain('chance')));
   const body=ah('div'); admEl.append(head,tabs,body);
   if(tab==='chance') admChance(body); else admRank(body);
 }
@@ -811,7 +812,7 @@ function chArr(x){ return Array.isArray(x)?x:(x&&typeof x==='object'?Object.keys
 function chApplyCfg(c){
   try{
     if(!c) return false;
-    const intro=chArr(c.intro).map(s=>String(s==null?'':s).trim()); if(intro.length!==4||intro.some(s=>!s)) return false;
+    const intro=chArr(c.intro).map(s=>String(s==null?'':s).replace(/\r/g,'').trim()); if(intro.length!==4||intro.some(s=>!s)) return false;
     const quiz=chArr(c.quiz).map(x=>({q:String(x&&x.q||'').trim(),o:chArr(x&&x.o).map(s=>String(s==null?'':s).trim()),a:(x&&x.a)|0}));
     if(!quiz.length||quiz.some(x=>!x.q||x.o.length!==3||x.o.some(s=>!s)||x.a<0||x.a>2)) return false;
     CH_INTRO.length=0; intro.forEach(s=>CH_INTRO.push(s)); CH_QUIZ.length=0; quiz.forEach(x=>CH_QUIZ.push(x)); return true;
@@ -829,7 +830,7 @@ function admChance(body){
   const intro=CH_INTRO.slice(), quiz=CH_QUIZ.map(x=>({q:x.q,o:x.o.slice(),a:x.a}));
   const st=ah('div','min-height:22px;margin:6px 0');
   const say=(m,bad)=>{ st.textContent=m; st.style.color=bad?'#ff7a7a':'#8fe28f'; };
-  body.append(ah('div','color:#bbb;font-size:12px','※ 대사는 자동 줄바꿈됩니다. 보기는 한 칸에 6글자 안팎을 권장하며, 띄어쓰기에서 두 줄로 나뉩니다. 정답은 라디오 버튼으로 선택하세요.'));
+  body.append(ah('div','color:#bbb;font-size:12px','※ 대사는 자동 줄바꿈되며, 직접 줄을 바꾸면 그대로 나옵니다(최대 3줄 권장). 보기는 한 칸에 6글자 안팎을 권장하며, 띄어쓰기에서 두 줄로 나뉩니다. 정답은 라디오 버튼으로 선택하세요.'));
   body.append(ah('h3','margin:12px 0 4px;color:#ffd23f;font-size:15px','주인장 멘트'));
   const tIn=intro.map((s,i)=>{ const t=ah('textarea',A_I+';height:64px;resize:vertical'); t.value=s; body.append(ah('div','font-size:12px;color:#aaa',(i+1)+'번째 장'+(i===3?' (QUIZ TIME 효과가 나오는 장)':'')),t); return t; });
   body.append(ah('h3','margin:12px 0 4px;color:#ffd23f;font-size:15px','퀴즈 (이 중 하나가 랜덤 출제)'));
@@ -852,11 +853,11 @@ function admChance(body){
   };
   renderQ();
   const save=async()=>{
-    const cfg={intro:tIn.map(t=>t.value.trim()),quiz:quiz.map(x=>({q:x.q.trim(),o:x.o.map(s=>s.trim()),a:x.a}))};
+    const cfg={intro:tIn.map(t=>t.value.replace(/\r/g,'').trim()),quiz:quiz.map(x=>({q:x.q.trim(),o:x.o.map(s=>s.trim()),a:x.a}))};
     if(cfg.intro.some(s=>!s)){ say('멘트를 모두 입력해 주세요',1); return; }
     if(cfg.quiz.some(x=>!x.q||x.o.some(s=>!s))){ say('문제와 보기 3개를 모두 입력해 주세요',1); return; }
     if(!chApplyCfg(cfg)){ say('내용을 확인해 주세요',1); return; }
-    say('저장 중...'); try{ await chSaveCfg(cfg); say('저장했어요! 다음 기회 페이지부터 바로 적용돼요'); }catch(e){ say('서버 저장 실패: '+((e&&e.message)||e)+' (이 기기에는 적용됨)',1); }
+    say('저장 중...'); try{ await chSaveCfg(cfg); say('저장했어요! 다음 보너스 페이지부터 바로 적용돼요'); }catch(e){ say('서버 저장 실패: '+((e&&e.message)||e)+' (이 기기에는 적용됨)',1); }
   };
   body.append(abtn('+ 문제 추가',A_G,()=>{ quiz.push({q:'',o:['','',''],a:0}); renderQ(); }),
     abtn('저장',A_B,save),
