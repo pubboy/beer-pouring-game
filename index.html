@@ -1841,12 +1841,12 @@ function drawOverlay(){
     if(bannerSub) textO(bannerSub,W/2,cy+38,'#ffffff','#000',1,'c');
     ctx.globalAlpha=1;
   }
-  if(fasterT>0&&state==='play'){      // 3라운드 마지막 구간: FASTER!! 번쩍번쩍
+  if(fasterT>0&&state==='play'){      // 3라운드 마지막 구간: SPEED UP!! 번쩍번쩍
     const ph=Math.floor(t*14)%2, fade=clamp(fasterT*2.5,0,1), pulse=1+Math.sin(t*30)*0.06, cy=Math.round(H/2)-34;
     ctx.globalAlpha=fade*(ph?0.7:0.45); R(0,cy-4,W,66,ph?'#c4161c':'#ffd23f');
     ctx.globalAlpha=fade*0.25*(1-ph); R(0,0,W,H,'#ff3b30');
     ctx.globalAlpha=fade; ctx.save(); ctx.translate(W/2,cy+30); ctx.scale(pulse,pulse); ctx.translate(-W/2,-(cy+30));
-    textO('FASTER!!',W/2,cy+6,ph?'#ffffff':'#ffd23f',ph?'#c4161c':'#000',4,'c');
+    textO('SPEED UP!!',W/2,cy+10,ph?'#ffffff':'#ffd23f',ph?'#c4161c':'#000',3,'c');
     textO('HURRY UP!',W/2,cy+46,ph?'#ffd23f':'#ffffff','#000',1,'c');
     ctx.restore(); ctx.globalAlpha=1;
   }
@@ -2174,7 +2174,7 @@ function spawnTutorial(){
 function endHold(){ hold=0; holdCust=null; spawnT=1.8; }
 function nextRound(){
   if(round>=3){finish('clear');return;}
-  round++; roundLeft=ROUND_T; rush=null; rushDone=false; bannerT=2.0; bannerText='ROUND '+round; bannerSub=round===2?'NEW: MILKO!':'NEW: SOJU! FASTER!';
+  round++; roundLeft=ROUND_T; rush=null; rushDone=false; bannerT=2.0; bannerText='ROUND '+round; bannerSub=round===2?'NEW: MILKO!':'NEW: SOJU!';
   tone(659,0.1,'square',0.05,null,0);tone(880,0.2,'square',0.05,null,0.1);
   beginRound(round);
 }
@@ -2230,12 +2230,12 @@ function arrive(c){
   }
   if(c.kind==='soju'){
     c.pmax=c.patience=D.sojuT; c.expr='wait';
-    if(bonusRush()) c.pmax=c.patience=D.sojuT*0.5;      // FASTER 구간: 기다리는 시간 절반
+    if(bonusRush()) c.pmax=c.patience=D.sojuT*0.5;      // SPEED UP 구간: 기다리는 시간 절반
     g.state='idle'; g.cust=null; g.locked=true;
     tone(1320,0.06,'square',0.03);tone(990,0.08,'square',0.03,null,0.06);
     return;
   }
-  c.pmax=c.patience=D.pat*(0.85+Math.random()*0.3)*(c.kind==='alien'?1.7:1)*(bonusRush()?0.5:1);      // FASTER 구간: 기다리는 시간 절반
+  c.pmax=c.patience=D.pat*(0.85+Math.random()*0.3)*(c.kind==='alien'?1.7:1)*(bonusRush()?0.5:1);      // SPEED UP 구간: 기다리는 시간 절반
   Object.assign(g,{state:'fill',kind:c.kind,beer:0,foam:0,pressT:0,pressBeer:0,pressFoam:0,locked:false,wasPouring:false,idleT:0,taps:0,st:0,tick:0,hp:0,cust:c,
     mult:2+3*Math.pow(Math.random(),1.25),needRelease:laneActive(c.lane)});
   tone(1320,0.08,'square',0.03);
@@ -2439,7 +2439,7 @@ function update(dt){
   if(state==='play'){
     const D=DIFF[round-1]; if(!hold) spawnT-=dt;
     if(bonusRush()){
-      if(!rushOn){      // FASTER 구간 시작: 번쩍 연출 + 이미 기다리던 손님도 남은 시간 절반
+      if(!rushOn){      // SPEED UP 구간 시작: 번쩍 연출 + 이미 기다리던 손님도 남은 시간 절반
         rushOn=true; fasterT=2.4; flashT=0.35; flashCol='#ff3b30'; shakeT=0.4;
         for(const c of customers) if(c.state==='wait'){ c.patience*=0.5; c.pmax*=0.5; }
         tone(880,0.09,'square',0.06,null,0);tone(660,0.09,'square',0.06,null,0.1);tone(880,0.09,'square',0.06,null,0.2);tone(1320,0.2,'square',0.06,null,0.3);
