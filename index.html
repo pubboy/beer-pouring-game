@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#000000">
-<title>CRAFT PEEPEE - BEER RUSH</title>
+<title>CRAFT PEEPEE - 16BIT POUR</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
 #admUI,#admUI *{touch-action:auto;-webkit-user-select:text;user-select:text;overscroll-behavior:contain}
@@ -1984,7 +1984,7 @@ function drawOverlay(){
   }
 }
 
-function rankTier(v){ return v>=225000?4:(v>=150000?3:(v>=75000?2:(v>=22500?1:0))); }      // 라운드 35초 기준 (45초 기준의 75%: 3만/10만/20만/30만 → 2.25만/7.5만/15만/22.5만)
+function rankTier(v){ return v>=600000?4:(v>=500000?3:(v>=300000?2:(v>=100000?1:0))); }      // 등급 기준: ROOKIE 10만 / BEERTENDER 30만 / PUB MASTER 50만 / BEER GOD 60만 이상
 function rankOf(v){ return ['NEWBIE','ROOKIE','BEERTENDER','PUB MASTER','BEER GOD'][rankTier(v)]; }
 let fanfareDone=false;
 function rankFanfare(T){
@@ -2384,7 +2384,7 @@ function judge(i,forceBad){
   const SERVE_PAY=7000;   // 서브 기본 매출 (BAD 제외)
   if(total>=0.90) res='PERFECT'; else if(total>=0.80) res='GOOD'; else if(total>0.50) res='SOSO'; else res='BAD';
   if(forceBad) res='BAD';
-  if(g.kind==='crazy') res='SOSO';      // 미친 손님: 넘치게 따라야만 GREAT, 그 외는 항상 SO-SO
+  if(g.kind==='crazy') res='BAD';      // 미친 손님: 넘치게 따라야만 GREAT(+7,000), 평범하게 따르면 BAD(목숨 -1)
   servedOnce=true;
   if(rush){ rush.n++; if(res!=='PERFECT') rush.bad=true; }
   let wrong=false;
@@ -2417,7 +2417,7 @@ function judge(i,forceBad){
   if(lives<=0) gameOver();
 }
 function crazyGreat(g,c){
-  const pay=2000; addSale(pay); ST.great++; ST.greatB+=pay;
+  const pay=7000; addSale(pay); ST.great++; ST.greatB+=pay;
   g.state='spill'; g.st=0; g.locked=true;
   c.state='served'; c.timer=1.2; c.expr='happy'; servedOnce=true;
   floater(c.x,baseY-96,'GREAT!','#7cff7c',1); floater(c.x,baseY-108,'+'+fmt(pay),'#ffd700',1);
@@ -2441,7 +2441,7 @@ function petRub(id,p,start){      // 개/고양이: 위에서 문질러야(드�
   }
 }
 function petGreat(c){
-  const pay=2000; addSale(pay); ST.great++; ST.greatB+=pay;
+  const pay=7000; addSale(pay); ST.great++; ST.greatB+=pay;
   c.state='served'; c.timer=1.4; c.expr='happy'; c.shake=0.2;
   floater(c.x,baseY-100,'GREAT!','#7cff7c',1); floater(c.x,baseY-112,'+'+fmt(pay),'#ffd700',1);
   burst(c.x,counterY-50,10,['#ff6a9a','#ffb3d0'],{sp:40,g:-30,life:.8,sz:2});
@@ -2459,7 +2459,7 @@ function overflow(g,c){
   if(lives<=0) gameOver();
 }
 function sojuSuccess(c){
-  const pay=2000; addSale(pay); ST.soju++; ST.sojuB+=pay;
+  const pay=9000; addSale(pay); ST.soju++; ST.sojuB+=pay;
   c.state='duo'; c.expr='happy'; c.timer=0; c.shake=0; c.duoY=0; c.buddy=null; c.duoDir=Math.random()<0.5?-1:1; if(SP.duo) c.x=clamp(c.x,(SP.duo.w>>1)+1,W-(SP.duo.w>>1)-1);   // 어깨동무 투샷으로 즉시 교체
   floater(c.x,baseY-100,'GREAT!','#7cff7c',1); floater(c.x,baseY-112,'+'+fmt(pay),'#ffd700',1);
   fireworks(c.x,baseY-70,0.5); flashT=0.2; flashCol='#c8ffc0';
