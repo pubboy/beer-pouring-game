@@ -131,24 +131,60 @@ function wakeAudio(){
 }
 function rebuildAudio(){      // resume이 먹지 않는 경우(iOS에서 간혹): 오디오 엔진을 새로 만들고 버스·소리 노드를 다시 연결
   try{ if(AC&&AC.close) AC.close().catch(()=>{}); }catch(e){}
-  AC=null; sfxBus=null; musBus=null; MASTER=null; noiseBuf=null; PS.length=0; audioFail=0;
-  initAudio();
+  audioWasRun=false; AC=null; sfxBus=null; musBus=null; MASTER=null; noiseBuf=null; PS.length=0; audioFail=0;
+  initAudio(); watchAudioState();
   try{ if(sfxBus&&state==='over'){ sfxBus.gain.value=0; } if(musBus) musBus.gain.value=(musicRunning&&musicOn)?0.5:0; if(musicRunning&&AC) musicNext=AC.currentTime+0.1; }catch(e){}
 }
-function audioGesture(){      // 터치/클릭/키 입력 안에서 호출해야 브라우저가 소리를 허용함
+/* 앱을 나갔다 오거나 전화 등으로 소리가 끊기면 audioDirty: 돌아와서 첫 터치(손을 뗄 때)에 오디오 엔진을 무조건 새로 만든다.
+   (iOS 등은 상태가 'running'이라고 해도 실제로는 소리가 안 나는 경우가 있어 상태를 믿지 않음) */
+let audioDirty=false, audioWasRun=false;
+const AUDIO_UNLOCK_EV={touchend:1,pointerup:1,mouseup:1,click:1,keydown:1};
+function silentUnlock(){ try{ if(!AC) return; const b=AC.createBuffer(1,1,22050), src=AC.createBufferSource(); src.buffer=b; src.connect(AC.destination); src.start(0); }catch(e){} }
+function watchAudioState(){
+  try{ if(!AC) return; AC.onstatechange=()=>{ if(!AC) return; if(AC.state==='running') audioWasRun=true; else if(audioWasRun) audioDirty=true; }; if(AC.state==='running') audioWasRun=true; }catch(e){}
+}
+/* ---- iOS Safari 대응 ----
+   1) navigator.audioSession.type='playback': 소리를 '미디어 재생'으로 취급(무음 스위치 무시, 전화/앱 전환 뒤 세션 복구에 유리)
+   2) 아주 작은 무음 <audio>를 터치 안에서 재생: 오래된 iOS에서도 오디오 세션을 미디어 재생 상태로 되살림 (앱 밖에선 정지)
+   3) 감시: 오디오 시계(currentTime)가 멈췄거나 running이 아니면 audioDirty → 다음 터치에서 엔진 재생성 (한 번에 안 풀려도 다음 터치에서 다시 시도) */
+let keepEl=null, lastCT=0, lastCTAt=0, rebuiltAt=0;
+function iosKeep(){
+  try{ if(navigator.audioSession&&navigator.audioSession.type!=='playback') navigator.audioSession.type='playback'; }catch(e){}
+  try{
+    if(!keepEl){
+      const n=4000, buf=new ArrayBuffer(44+n*2), v=new DataView(buf), w=(o,t)=>{ for(let i=0;i<t.length;i++) v.setUint8(o+i,t.charCodeAt(i)); };
+      w(0,'RIFF'); v.setUint32(4,36+n*2,true); w(8,'WAVE'); w(12,'fmt '); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true); v.setUint32(24,8000,true); v.setUint32(28,16000,true); v.setUint16(32,2,true); v.setUint16(34,16,true); w(36,'data'); v.setUint32(40,n*2,true);
+      keepEl=document.createElement('audio'); keepEl.src=URL.createObjectURL(new Blob([buf],{type:'audio/wav'})); keepEl.loop=true; keepEl.setAttribute('playsinline',''); keepEl.preload='auto'; keepEl.volume=0.01;
+    }
+    if(keepEl.paused){ const pr=keepEl.play(); if(pr&&pr.catch) pr.catch(()=>{}); }
+  }catch(e){}
+}
+setInterval(()=>{
+  try{
+    if(!AC||document.hidden) return;
+    const now=performance.now();
+    if(AC.state==='running'&&AC.currentTime>lastCT+0.02){ lastCT=AC.currentTime; lastCTAt=now; return; }
+    if(lastCTAt===0) lastCTAt=now;
+    if(now-Math.max(lastCTAt,rebuiltAt)>1500) audioDirty=true;      // 1.5초 넘게 시계가 안 흐르면 죽은 것으로 보고 다음 터치에서 재생성
+  }catch(e){}
+},700);
+function audioGesture(ev){      // 터치/클릭/키 입력 안에서 호출해야 브라우저가 소리를 허용함
+  const unlockEv=ev&&AUDIO_UNLOCK_EV[ev.type];
+  if(unlockEv) iosKeep();
   if(!AC) return;
+  if(audioDirty&&unlockEv){ audioDirty=false; rebuildAudio(); rebuiltAt=performance.now(); lastCT=0; silentUnlock(); wakeAudio(); return; }
   if(AC.state==='running'){ audioFail=0; return; }
   if(AC.state==='closed'||++audioFail>=3){ rebuildAudio(); return; }
   wakeAudio();
 }
 ['touchstart','touchend','pointerdown','pointerup','mousedown','mouseup','click','keydown'].forEach(ev=>document.addEventListener(ev,audioGesture,{capture:true,passive:true}));
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden) wakeAudio(); });
-window.addEventListener('pageshow',wakeAudio);
+document.addEventListener('visibilitychange',()=>{ if(document.hidden){ audioDirty=true; try{ if(keepEl) keepEl.pause(); }catch(e){} } else wakeAudio(); });
+window.addEventListener('pageshow',()=>{ audioDirty=true; wakeAudio(); });
 window.addEventListener('focus',wakeAudio);
 let musicOn=true; try{musicOn=localStorage.getItem('cp_music')!=='0';}catch(e){}
 function initAudio(){
   try{
-    if(!AC){const C=window.AudioContext||window.webkitAudioContext; if(C) AC=new C();}
+    if(!AC){const C=window.AudioContext||window.webkitAudioContext; if(C){ AC=new C(); watchAudioState(); }}
     if(AC&&AC.state!=='running') wakeAudio();
     if(AC&&!sfxBus){
       MASTER=AC.createGain(); MASTER.gain.value=2.3;                                   // 전체 음량 상향 (모바일 웹게임 평균 수준) + 클리핑 방지 컴프레서
@@ -303,7 +339,34 @@ const BEERS=[
 ];
 let state='title', t=0, tips=0, lives=3, round=1, roundLeft=ROUND_T, spawnT=0, combo=0;
 let rush=null, rushDone=false, comboSeen=0;
-const PRO_LINES=['"오늘은 크래프트피피에서 일하는 날!"'], PRO_N=PRO_LINES.join('\n').length;
+/* ====================================================================
+   ★ SHOP CONFIG — 가게별로 바뀌는 값은 전부 여기 (제작자 전용, 관리자 모드에는 노출되지 않음)
+   이미지(타이틀 로고/타이틀·보너스 배경/인게임 배경/프롤로그 배경)는 const IMG_LOGO / IMG_CHANCE / IMG_BG / IMG_PRO 의 base64 교체
+   ==================================================================== */
+const SHOP={
+  name:'크래프트피피',                         // 한글 가게 이름 (참고용)
+  en1:'CRAFT', en2:'PEEPEE',                   // 인게임 간판 2줄 / 영수증·공유 문구 (영문 대문자, 도트 폰트)
+  tagline:'FOR DAEJEON CRAFT BEER',            // 영수증 부제 (영문 대문자)
+  ig:'https://www.instagram.com/craft_peepee/',  // 영수증 인스타 버튼 링크
+  dbRoot:'',                                   // 랭킹/설정 Firebase 하위 경로 (가게별로 분리: 예 'shopA'). 빈 값이면 최상위
+  pro:['"오늘은 크래프트피피에서 일하는 날!"'],   // 프롤로그 기본 대사 (1~2줄)
+  chIntro:['안녕하세요, 크래프트피피 주인장입니다. 기회를 다 소진하셨군요.','크래프트피피는 올해로 12년차, 대전에서 엄선된 크래프트 비어를 선보이고 있습니다.','맥주는 물론 페스츄리 피자도 기가막히니 꼭 드셔보세요!','퀴즈 타임! 맞추면 라이프 +1!'],
+  chQuiz:[
+  {q:'크래프트피피는 몇 년차 펍일까요?',o:['5년','8년','12년'],a:2},
+  {q:'크래프트피피에서 무조건 먹어야 하는것은?',o:['페스츄리 피자','슈퍼 도리토스','오리지널 칩스'],a:0},
+  {q:'크래프트피피에서 마실 수 있는 것은?',o:['카스','IPA','참이슬'],a:1}
+],
+  chMsg:{right:'정답입니다! 기회 한 번 더 드립니다. 최고의 매출을 위해 GO!GO!',wrong:'다시한번 골라 보세요!',last:'하하, 이제 하나 남았네요. 정답은 {정답}! 이 정도면 외우셨죠?'},
+  intro:{
+  1:[['맥주 하면~','역시 크래프트피피지!!']],
+  2:[['크래프트 피피 맥주는','하루도 못참아~'],['크래프트 피피는','맥주 라인업이 계속 바뀌어'],['크래프트 피피는','페스츄리 피자 맛집이야']],
+  3:[['더블?머쉬롬?스파이시?','어떤 피자 먹지??'],['크래프트 피피에서','피자는 무조건 이지!'],['이런 맥주는','피피에서만 마실수 있지']]
+}
+};
+SHOP.en=SHOP.en1+' '+SHOP.en2;
+document.title=SHOP.en+' - 16BIT POUR';
+const PRO_DEF=SHOP.pro.slice();
+let PRO_LINES=PRO_DEF.slice(), PRO_N=PRO_LINES.join('\n').length;
 let proT=0, proTyped=0, proEnd=0;
 function startPrologue(){ initAudio(); resetInputs(); state='prologue'; proT=0; proTyped=0; proEnd=0; }
 function proSkipRect(){ return {x:W-47,y:Math.round(H*452/480),w:45,h:18}; }
@@ -351,7 +414,8 @@ function drawPrologue(){
   PRO_LINES.forEach((ln,i)=>{
     const part=ln.slice(0,Math.max(0,Math.min(ln.length,left))); left-=ln.length+1;
     if(!part) return;
-    korTextF(part,Math.round((W-korW(ln,12))/2)+0,by+(bh>>1)-8,INK,12,'l');
+    let fs=12; while(fs>9&&korW(ln,fs)>bw-24) fs--;      // 긴 줄은 글자를 줄여 상자 안에 맞춤
+    korTextF(part,Math.round((W-korW(ln,fs))/2),(PRO_LINES.length>1?by+8+i*17:by+(bh>>1)-8)+((12-fs)>>1),INK,fs,'l');
   });
   // SKIP 버튼
   const r=proSkipRect();
@@ -397,13 +461,9 @@ function drawXmasSnow(){
   ctx.globalAlpha=1;
 }
 /* ===================== 기회: 목숨을 모두 잃으면 1회 소용돌이 전환 → 주인장 대사 → 목숨 1개로 라운드 재시작 ===================== */
-const CH_INTRO=['안녕하세요, 크래프트피피 주인장입니다. 기회를 다 소진하셨군요.','크래프트피피는 올해로 12년차, 대전에서 엄선된 크래프트 비어를 선보이고 있습니다.','맥주는 물론 페스츄리 피자도 기가막히니 꼭 드셔보세요!','퀴즈 타임! 맞추면 라이프 +1!'];
-const CH_QUIZ=[
-  {q:'크래프트피피는 몇 년차 펍일까요?',o:['5년','8년','12년'],a:2},
-  {q:'크래프트피피에서 무조건 먹어야 하는것은?',o:['페스츄리 피자','슈퍼 도리토스','오리지널 칩스'],a:0},
-  {q:'크래프트피피에서 마실 수 있는 것은?',o:['카스','IPA','참이슬'],a:1}
-];
-const CH_MSG={right:'정답입니다! 기회 한 번 더 드립니다. 최고의 매출을 위해 GO!GO!',wrong:'다시한번 골라 보세요!',last:'하하, 이제 하나 남았네요. 정답은 {정답}! 이 정도면 외우셨죠?'};
+const CH_INTRO=SHOP.chIntro.slice();
+const CH_QUIZ=SHOP.chQuiz.map(x=>({q:x.q,o:x.o.slice(),a:x.a}));
+const CH_MSG=Object.assign({},SHOP.chMsg);
 const CH_DEF=JSON.stringify({intro:CH_INTRO,quiz:CH_QUIZ,msgs:CH_MSG});
 let chanceUsed=false, chPh=0, chT=0, chPage=0, chTyped=0, chWait=0, chSnap=null, chLines=[], chLen=0, chMode='talk', chQ=null, chOrder=[0,1,2], chWrong=[], chShakeT=0, chOptsOn=false;
 const CH_SW=0.9, CH_FS=13;
@@ -441,12 +501,27 @@ function korTextF(str,x,y,col,size,align){
   let dx=x; if(align==='c') dx-=e.w/2; else if(align==='r') dx-=e.w;
   ctx.imageSmoothingEnabled=(SC<2); ctx.drawImage(e.c,Math.round(dx*2)/2,Math.round(y*2)/2,e.w,e.h); ctx.imageSmoothingEnabled=false;
 }
-function wrapKor(str,maxW){
-  const out=[]; let cur='';
-  for(const w of str.split(' ')){ const tryS=cur?cur+' '+w:w; if(cur&&korW(tryS,CH_FS)>maxW){ out.push(cur); cur=w; } else cur=tryS; }
+function wrapKor(str,maxW,fs){
+  fs=fs||CH_FS; const out=[]; let cur='';
+  for(const w0 of str.split(' ')){
+    let w=w0;
+    while(korW(w,fs)>maxW&&w.length>1){      // 띄어쓰기 없이 너무 긴 단어는 글자 단위로 끊음
+      if(cur){ out.push(cur); cur=''; }
+      let n=w.length; while(n>1&&korW(w.slice(0,n),fs)>maxW) n--;
+      out.push(w.slice(0,n)); w=w.slice(n);
+    }
+    const tryS=cur?cur+' '+w:w; if(cur&&korW(tryS,fs)>maxW){ out.push(cur); cur=w; } else cur=tryS;
+  }
   if(cur) out.push(cur); return out;
 }
-function chSetText(s){ chT=0; chTyped=0; chWait=0; chLines=[]; String(s).split('\n').forEach(seg=>{ const w=wrapKor(seg.trim(),W-16-26); chLines=chLines.concat(w.length?w:['']); }); chLen=chLines.join('').length; }
+let chFs=CH_FS, chLH=16;
+function chSetText(s){
+  chT=0; chTyped=0; chWait=0;
+  const build=fs=>{ let L=[]; String(s).split('\n').forEach(seg=>{ const w=wrapKor(seg.trim(),W-16-26,fs); L=L.concat(w.length?w:['']); }); return L; };
+  chFs=CH_FS; chLH=16; chLines=build(chFs);
+  if(chLines.length>3){ chFs=11; chLH=13; chLines=build(chFs); }      // 4줄 이상이면 글자를 줄여 상자 안에 맞춤
+  chLen=chLines.join('').length;
+}
 function chSetPage(i){
   chPage=i; chSetText(CH_INTRO[i]);
   if(i===CH_INTRO.length-1){ chShakeT=1.3; vib([80,30,80,30,80,30,160,40,240]); tone(60,0.7,'sawtooth',0.08,35,0); tone(200,0.45,'square',0.05,900,0); tone(1800,0.15,'square',0.05,null,0.5); tone(120,0.5,'sawtooth',0.07,40,0.55); tone(1000,0.1,'square',0.05,null,0.05); tone(1500,0.18,'square',0.05,null,0.12); }      // 퀴즈 타임! 화면 흔들림 + 진동
@@ -572,7 +647,7 @@ function drawChanceScene(){
     let left=chTyped;
     chLines.forEach((ln,i)=>{ const part=ln.slice(0,Math.max(0,Math.min(ln.length,left))); left-=ln.length; if(!part) return;
       const hl=(chMode==='right'||chWrong.length>=2)&&chQ&&part.indexOf(chQ.o[chQ.a])>=0;      // 정답 키워드 강조
-      korTextF(part,bx+13,by+8+i*16,'#181818',CH_FS,'l'); });
+      korTextF(part,bx+13,by+8+i*chLH,'#181818',chFs,'l'); });
   }
   if(chPh===2&&chMode==='quiz'&&chOptsOn){
     const rs=chOptRects(), last=(chWrong.length>=2);
@@ -583,7 +658,7 @@ function drawChanceScene(){
       const bc=(last&&!wrong&&Math.floor(t*4)%2)?'#e8a000':INK;
       R(r.x+2,r.y+1,r.w-4,1,bc); R(r.x+2,r.y+r.h-2,r.w-4,1,bc); R(r.x+1,r.y+2,1,r.h-4,bc); R(r.x+r.w-2,r.y+2,1,r.h-4,bc);
       R(r.x+3,r.y+r.h-1,r.w-6,1,'#8a8a80');
-      const lb=chQ.o[chOrder[i]], sp=(()=>{ let b=-1,bd=1e9; for(let z=0;z<lb.length;z++) if(lb[z]===' '){ const d=Math.abs(z-lb.length/2); if(d<bd){bd=d;b=z;} } return b; })(), ls=sp>0?[lb.slice(0,sp),lb.slice(sp+1)]:[lb];
+      let lb=chQ.o[chOrder[i]], sp=(()=>{ let b=-1,bd=1e9; for(let z=0;z<lb.length;z++) if(lb[z]===' '){ const d=Math.abs(z-lb.length/2); if(d<bd){bd=d;b=z;} } return b; })(), ls=sp>0?[lb.slice(0,sp),lb.slice(sp+1)]:[lb]; if(ls.length===1&&korW(lb,12)>r.w-6){ const h=Math.ceil(lb.length/2); ls=[lb.slice(0,h),lb.slice(h)]; }
       ls.forEach((s,k)=>korTextF(s,r.x+(r.w>>1),r.y+(ls.length===1?9:3)+k*14,INK,12,'c'));
       ctx.globalAlpha=1;
     }
@@ -661,16 +736,16 @@ async function saveReceipt(){
   }catch(e){ toast('SAVE FAILED'); }
 }
 async function shareReceipt(){
-  const text='CRAFT PEEPEE 최종 매출 '+won(tips)+'!';
+  const text=SHOP.en+' 최종 매출 '+won(tips)+'!';
   try{
     const f=await getReceiptFile();
-    if(navigator.canShare&&navigator.canShare({files:[f]})){ await navigator.share({files:[f],title:'CRAFT PEEPEE',text}); toast('SHARED!'); return; }
-    if(navigator.share){ const d={title:'CRAFT PEEPEE',text}; if(/^https?:/.test(location.href)) d.url=location.href; await navigator.share(d); toast('SHARED!'); return; }
+    if(navigator.canShare&&navigator.canShare({files:[f]})){ await navigator.share({files:[f],title:SHOP.en,text}); toast('SHARED!'); return; }
+    if(navigator.share){ const d={title:SHOP.en,text}; if(/^https?:/.test(location.href)) d.url=location.href; await navigator.share(d); toast('SHARED!'); return; }
   }catch(e){ if(e&&e.name==='AbortError') return; }
   try{ await navigator.clipboard.writeText(text); toast('COPIED!'); }catch(e){ saveReceipt(); }
 }
 let igReq=false;
-const IG_URL='https://www.instagram.com/craft_peepee/';
+const IG_URL=SHOP.ig;
 function openIG(){      // 사용자 터치가 끝난 시점에 새 탭으로 열기 (팝업 차단 회피)
   try{ const a=document.createElement('a'); a.href=IG_URL; a.target='_blank'; a.rel='noopener noreferrer'; a.style.display='none'; document.body.appendChild(a); a.click(); a.remove(); }catch(e){}
 }
@@ -773,6 +848,15 @@ const A_G='padding:10px 14px;margin:4px 4px 4px 0;border:0;border-radius:8px;fon
 const A_R='padding:10px 14px;margin:4px 4px 4px 0;border:0;border-radius:8px;font-weight:700;font-size:14px;color:#fff;background:#d33';
 const A_I='width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1px solid #6a5f86;background:#1d1830;color:#fff;font-size:15px;margin:3px 0 6px;font-family:inherit';
 function abtn(txt,sty,fn){ const b=ah('button',sty,txt); b.type='button'; b.addEventListener('click',fn); return b; }
+/* 입력창에 최대 글자수 제한 + (현재/최대) 카운터. 최대를 넘는 입력은 막음 */
+function admLim(inp,max){
+  inp.maxLength=max;
+  const cnt=ah('div','font-size:12px;margin:-4px 0 6px;text-align:right');
+  const upd=()=>{ if(inp.value.length>max) inp.value=inp.value.slice(0,max); const n=inp.value.length; cnt.textContent='('+n+'/'+max+')'; cnt.style.color=n>=max?'#ffb35a':'#8a8aa0'; };
+  inp.addEventListener('input',upd); inp.addEventListener('compositionend',upd); upd();
+  return cnt;
+}
+const LIM={pro:20,bubble:14,talk:50,quiz:40,opt:12};
 function admClose(){ if(admEl){ admEl.remove(); admEl=null; } admOpen=false; paused=admWasPaused; }
 function admOpenUI(){
   if(admOpen) return; admOpen=true; admWasPaused=paused; if(state==='play') paused=true;
@@ -793,9 +877,9 @@ function admMain(tab){
   const head=ah('div','display:flex;justify-content:space-between;align-items:center;margin-bottom:8px');
   head.append(ah('h2','margin:0;color:#ffd23f;font-size:18px','관리자 모드'),abtn('닫기',A_G,admClose));
   const tabs=ah('div','margin-bottom:10px');
-  tabs.append(abtn('랭킹 관리',tab==='rank'?A_B:A_G,()=>admMain('rank')),abtn('보너스 페이지 편집',tab==='chance'?A_B:A_G,()=>admMain('chance')),abtn('라운드 첫 손님 멘트',tab==='intro'?A_B:A_G,()=>admMain('intro')));
+  tabs.append(abtn('랭킹 관리',tab==='rank'?A_B:A_G,()=>admMain('rank')),abtn('프롤로그 대사',tab==='pro'?A_B:A_G,()=>admMain('pro')),abtn('라운드 첫 손님 대사',tab==='intro'?A_B:A_G,()=>admMain('intro')),abtn('보너스 페이지 편집',tab==='chance'?A_B:A_G,()=>admMain('chance')));
   const body=ah('div'); admEl.append(head,tabs,body);
-  if(tab==='chance') admChance(body); else if(tab==='intro') admIntro(body); else admRank(body);
+  if(tab==='chance') admChance(body); else if(tab==='intro') admIntro(body); else if(tab==='pro') admPro(body); else admRank(body);
 }
 function admConfirm(msg,yes,label){
   const ov=ah('div','position:fixed;left:0;top:0;right:0;bottom:0;z-index:100000;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:20px');
@@ -863,9 +947,9 @@ function admChance(body){
   const intro=CH_INTRO.slice(), quiz=CH_QUIZ.map(x=>({q:x.q,o:x.o.slice(),a:x.a})), msgs=Object.assign({},CH_MSG);
   const st=ah('div','min-height:22px;margin:6px 0');
   const say=(m,bad)=>{ st.textContent=m; st.style.color=bad?'#ff7a7a':'#8fe28f'; };
-  body.append(ah('div','color:#bbb;font-size:12px','※ 대사는 자동 줄바꿈되며, 직접 줄을 바꾸면 그대로 나옵니다(최대 3줄 권장). 보기는 한 칸에 6글자 안팎을 권장하며, 띄어쓰기에서 두 줄로 나뉩니다. 정답은 라디오 버튼으로 선택하세요.'));
+  body.append(ah('div','color:#bbb;font-size:12px','※ 대사는 자동 줄바꿈되며, 직접 줄을 바꾸면 그대로 나옵니다. 칸마다 입력 가능한 최대 글자수가 표시돼요(대사 '+LIM.talk+'자, 문제 '+LIM.quiz+'자, 보기 '+LIM.opt+'자). 보기는 띄어쓰기에서 두 줄로 나뉩니다. 정답은 라디오 버튼으로 선택하세요.'));
   body.append(ah('h3','margin:12px 0 4px;color:#ffd23f;font-size:15px','주인장 멘트'));
-  const tIn=intro.map((s,i)=>{ const t=ah('textarea',A_I+';height:64px;resize:vertical'); t.value=s; body.append(ah('div','font-size:12px;color:#aaa',(i+1)+'번째 장'+(i===3?' (QUIZ TIME 효과가 나오는 장)':'')),t); return t; });
+  const tIn=intro.map((s,i)=>{ const t=ah('textarea',A_I+';height:64px;resize:vertical'); t.value=s; body.append(ah('div','font-size:12px;color:#aaa',(i+1)+'번째 장'+(i===3?' (QUIZ TIME 효과가 나오는 장)':'')),t,admLim(t,LIM.talk)); return t; });
   body.append(ah('h3','margin:12px 0 4px;color:#ffd23f;font-size:15px','퀴즈 (이 중 하나가 랜덤 출제)'));
   const qbox=ah('div'); body.append(qbox);
   const renderQ=()=>{
@@ -873,12 +957,12 @@ function admChance(body){
     quiz.forEach((it,qi)=>{
       const card=ah('div','border:1px solid #4a3d66;border-radius:10px;padding:10px;margin:8px 0;background:#1a1426');
       const qi_=ah('input',A_I); qi_.value=it.q; qi_.placeholder='문제'; qi_.addEventListener('input',()=>{ it.q=qi_.value; });
-      card.append(ah('div','font-size:12px;color:#aaa','문제 '+(qi+1)),qi_);
+      card.append(ah('div','font-size:12px;color:#aaa','문제 '+(qi+1)),qi_,admLim(qi_,LIM.quiz));
       it.o.forEach((o,oi)=>{
         const row=ah('div','display:flex;align-items:center;gap:8px');
         const rd=ah('input'); rd.type='radio'; rd.name='ans'+qi; rd.checked=(it.a===oi); rd.style.cssText='width:20px;height:20px;flex:none'; rd.addEventListener('change',()=>{ it.a=oi; });
         const oin=ah('input',A_I); oin.value=o; oin.placeholder='보기 '+(oi+1); oin.addEventListener('input',()=>{ it.o[oi]=oin.value; });
-        row.append(rd,oin); card.append(row);
+        const col=ah('div','flex:1;min-width:0'); col.append(oin,admLim(oin,LIM.opt)); row.append(rd,col); card.append(row);
       });
       card.append(ah('div','font-size:11px;color:#8fe28f','● 선택된 보기가 정답'),abtn('이 문제 삭제',A_R+';padding:6px 10px',()=>{ if(quiz.length<=1){ say('문제는 최소 1개 필요해요',1); return; } quiz.splice(qi,1); renderQ(); }));
       qbox.append(card);
@@ -894,7 +978,7 @@ function admChance(body){
   };
   body.append(ah('h3','margin:14px 0 4px;color:#ffd23f;font-size:15px','퀴즈 결과 멘트'));
   const MLAB={right:'정답을 맞췄을 때 (마지막 멘트)',wrong:'오답일 때',last:'보기가 하나 남았을 때  ({정답} 자리에 정답이 들어가요)'};
-  const mIn={}; ['right','wrong','last'].forEach(k=>{ const ta=ah('textarea',A_I+';height:64px;resize:vertical'); ta.value=msgs[k]; mIn[k]=ta; body.append(ah('div','font-size:12px;color:#aaa',MLAB[k]),ta); });
+  const mIn={}; ['right','wrong','last'].forEach(k=>{ const ta=ah('textarea',A_I+';height:64px;resize:vertical'); ta.value=msgs[k]; mIn[k]=ta; body.append(ah('div','font-size:12px;color:#aaa',MLAB[k]),ta,admLim(ta,LIM.talk)); });
   body.append(abtn('+ 문제 추가',A_G,()=>{ quiz.push({q:'',o:['','',''],a:0}); renderQ(); }),
     abtn('저장',A_B,save),
     abtn('기본값으로 되돌리기',A_R,()=>admConfirm('멘트와 퀴즈를 처음 기본값으로\n되돌릴까요?',async()=>{ const d=JSON.parse(CH_DEF); chApplyCfg(d); try{ await chSaveCfg(d); }catch(e){} admMain('chance'); },'되돌리기')),
@@ -921,12 +1005,47 @@ async function introLoadCfg(){
   try{ const s=localStorage.getItem('cp_intro_cfg'); if(s) introApplyCfg(JSON.parse(s)); }catch(e){}
   if(FB_URL){ try{ const r=await rkFetch(rkBase()+'/config/intro.json'); if(r.ok){ const c=await r.json(); if(c&&introApplyCfg(c)){ try{ localStorage.setItem('cp_intro_cfg',JSON.stringify(c)); }catch(e){} } } }catch(e){} }
 }
+/* 프롤로그 대사 편집 (Firebase /config/prologue 또는 이 기기 저장소). 1~2줄 */
+function proApplyCfg(c){
+  try{
+    if(!c||typeof c!=='object') return false;
+    const ls=chArr(c.lines).map(v=>String(v==null?'':v).replace(/[\r\n]/g,' ').trim()).filter(Boolean).slice(0,2);
+    if(!ls.length) return false;
+    PRO_LINES=ls; PRO_N=PRO_LINES.join('\n').length; return true;
+  }catch(e){ return false; }
+}
+async function proSaveCfg(cfg){
+  try{ localStorage.setItem('cp_pro_cfg',JSON.stringify(cfg)); }catch(e){}
+  if(FB_URL) await admReq('/config/prologue.json','PUT',cfg);
+}
+async function proLoadCfg(){
+  try{ const s=localStorage.getItem('cp_pro_cfg'); if(s) proApplyCfg(JSON.parse(s)); }catch(e){}
+  if(FB_URL){ try{ const r=await rkFetch(rkBase()+'/config/prologue.json'); if(r.ok){ const c=await r.json(); if(c&&proApplyCfg(c)){ try{ localStorage.setItem('cp_pro_cfg',JSON.stringify(c)); }catch(e){} } } }catch(e){} }
+}
+function admPro(body){
+  const st=ah('div','min-height:22px;margin:6px 0');
+  const say=(m,bad)=>{ st.textContent=m; st.style.color=bad?'#ff7a7a':'#8fe28f'; };
+  const inps=[];
+  body.append(ah('div','color:#bbb;font-size:12px','※ 게임 시작 전 프롤로그 화면에서 한 글자씩 타이핑되는 대사입니다. 1~2줄이며 줄마다 최대 '+LIM.pro+'글자까지 입력돼요. 따옴표(“ ”)도 직접 입력하면 그대로 나옵니다.'));
+  [0,1].forEach(k=>{
+    const inp=ah('input',A_I); inp.value=PRO_LINES[k]||''; inp.placeholder=(k?'두 번째 줄 (비워도 됨)':'첫 번째 줄');
+    inps.push(inp); body.append(inp,admLim(inp,LIM.pro));
+  });
+  const save=async()=>{
+    const cfg={lines:inps.map(i=>i.value.replace(/[\r\n]/g,' ').trim()).filter(Boolean)};
+    if(!cfg.lines.length){ say('첫 번째 줄을 입력해 주세요',1); return; }
+    if(!proApplyCfg(cfg)){ say('내용을 확인해 주세요',1); return; }
+    say('저장 중...'); try{ await proSaveCfg(cfg); say('저장했어요! 다음 게임 시작부터 바로 적용돼요'); }catch(e){ say('서버 저장 실패: '+((e&&e.message)||e)+' (이 기기에는 적용됨)',1); }
+  };
+  body.append(abtn('저장',A_B,save),
+    abtn('기본값으로 되돌리기',A_R,()=>admConfirm('프롤로그 대사를\n처음 기본값으로 되돌릴까요?',async()=>{ const d={lines:PRO_DEF.slice()}; proApplyCfg(d); try{ await proSaveCfg(d); }catch(e){} admMain('pro'); },'되돌리기')),
+    st);
+}
 function admIntro(body){
   const data={1:INTRO_SETS[1].map(x=>x.slice()),2:INTRO_SETS[2].map(x=>x.slice()),3:INTRO_SETS[3].map(x=>x.slice())};
   const st=ah('div','min-height:22px;margin:6px 0');
   const say=(m,bad)=>{ st.textContent=m; st.style.color=bad?'#ff7a7a':'#8fe28f'; };
-  const WARN=13;
-  body.append(ah('div','color:#bbb;font-size:12px','※ 각 라운드가 시작될 때 첫 손님이 걸어 들어오며 말풍선 2개를 차례로 띄웁니다. 라운드마다 여러 세트를 넣으면 그중 하나가 랜덤으로 나와요. 말풍선은 한 줄이라 '+WARN+'글자 이내를 권장합니다.'));
+  body.append(ah('div','color:#bbb;font-size:12px','※ 각 라운드가 시작될 때 첫 손님이 걸어 들어오며 말풍선 2개를 차례로 띄웁니다. 라운드마다 여러 세트를 넣으면 그중 하나가 랜덤으로 나와요. 말풍선은 한 줄이라 최대 '+LIM.bubble+'글자까지 입력돼요.'));
   const LAB={1:'1라운드 (맥주 손님)',2:'2라운드 (밀코 손님)',3:'3라운드 (소주 아저씨)'};
   const boxes={};
   const renderR=r=>{
@@ -936,10 +1055,8 @@ function admIntro(body){
       card.append(ah('div','font-size:12px;color:#aaa','세트 '+(si+1)));
       [0,1].forEach(k=>{
         const inp=ah('input',A_I); inp.value=set[k]; inp.placeholder=(k?'두 번째':'첫 번째')+' 말풍선';
-        const cnt=ah('div','font-size:11px;margin:-4px 0 4px;text-align:right');
-        const upd=()=>{ const n=Array.from(inp.value.trim()).length; cnt.textContent=n+'글자'+(n>WARN?' · 길면 화면 밖으로 나갈 수 있어요':''); cnt.style.color=n>WARN?'#ffb35a':'#777'; };
-        inp.addEventListener('input',()=>{ set[k]=inp.value; upd(); }); upd();
-        card.append(inp,cnt);
+        inp.addEventListener('input',()=>{ set[k]=inp.value; });
+        card.append(inp,admLim(inp,LIM.bubble));
       });
       card.append(abtn('이 세트 삭제',A_R+';padding:6px 10px',()=>{ if(data[r].length<=1){ say('라운드마다 최소 1세트가 필요해요',1); return; } data[r].splice(si,1); renderR(r); }));
       box.append(card);
@@ -1473,7 +1590,7 @@ function drawNeon(){
   const bc=lit?'#35b6ff':'#1b4a66', bi=lit?'#c4eeff':'#2a5a74';
   R(px+2,sy+2,pw-4,2,bc);R(px+2,sy+ph-4,pw-4,2,bc);R(px+2,sy+2,2,ph-4,bc);R(px+pw-4,sy+2,2,ph-4,bc);
   R(px+3,sy+3,pw-6,1,bi);R(px+3,sy+ph-4,pw-6,1,bi);R(px+3,sy+3,1,ph-6,bi);R(px+pw-4,sy+3,1,ph-6,bi);
-  const l1='CRAFT', l2='PEEPEE', y1=sy+5, y2=sy+20;
+  const l1=SHOP.en1, l2=SHOP.en2, y1=sy+5, y2=sy+20;
   const x1=W/2-(tw(l1,2)>>1), x2=W/2-(tw(l2,2)>>1);
   if(lit){
     ctx.globalAlpha=0.35*glow;
@@ -1688,7 +1805,7 @@ function curHint(){
     if(hintM.c){ const g=glasses[hintM.c.lane];
       if(!alive(hintM.c)||(g&&g.cust===hintM.c&&g.taps>=1)||hintM.t>6) hintM.done=true; else return {c:hintM.c,text:'밀코는 5번 연타!|길게 누르면 실패!'}; }
   }
-  { const pc=customers.find(c=>c.kind==='pet'&&(c.state==='wait'||c.state==='walkin')); if(pc) return {c:pc,text:'쓰다듬어 주세요!'}; }      // 개/고양이는 등장할 때마다 안내
+  { const pc=customers.find(c=>c.kind==='pet'&&c.state==='wait'&&!(c.rub>0)); if(pc) return {c:pc,text:'쓰다듬어 주세요!'}; }      // 개/고양이: 걸어오는 동안엔 말풍선 없음, 탭 앞에 멈춰 섰을 때만 표시, 쓰다듬기 시작하면 사라짐
   if(!hintC.done){
     if(!hintC.c){ const c=customers.find(c=>c.kind==='crazy'&&c.state==='wait'); if(c){hintC.c=c;hintC.t=0;} }
     if(hintC.c){ const g=glasses[hintC.c.lane];
@@ -1721,11 +1838,7 @@ function hintBox(lines,cx,y,arrowXs,up,noclamp){
 
 /* ---- 라운드 첫 손님 등장 연출: 지정한 쪽에서 들어와 지정한 탭 앞에 서고, 대사 말풍선 2번이 같이 따라 이동 ---- */
 let introPending=0;
-const INTRO_SETS={
-  1:[['맥주 하면~','역시 크래프트피피지!!']],
-  2:[['크래프트 피피 맥주는','하루도 못참아~'],['크래프트 피피는','맥주 라인업이 계속 바뀌어'],['크래프트 피피는','페스츄리 피자 맛집이야']],
-  3:[['더블?머쉬롬?스파이시?','어떤 피자 먹지??'],['크래프트 피피에서','피자는 무조건 이지!'],['이런 맥주는','피피에서만 마실수 있지']]
-};
+const INTRO_SETS={1:SHOP.intro[1].map(x=>x.slice()),2:SHOP.intro[2].map(x=>x.slice()),3:SHOP.intro[3].map(x=>x.slice())};
 const INTRO_DEF=JSON.stringify({r1:INTRO_SETS[1],r2:INTRO_SETS[2],r3:INTRO_SETS[3]});
 function drawIntroBubbles(){
   for(const c of customers){
@@ -1861,7 +1974,7 @@ function drawOverlay(){
       const bob=Math.round(Math.sin(t*2.4)*2);
       ctx.save(); ctx.imageSmoothingEnabled=true; ctx.drawImage(CHI.logo,Math.round((W-lw)/2),ly+bob,lw,lh); ctx.restore();
     } else {
-      textO('CRAFT',W/2,ly,'#ff6ad5','#000',4,'c'); textO('PEEPEE',W/2,ly+34,'#5ef2ff','#000',4,'c'); textO('BEER RUSH',W/2,ly+74,'#ffd23f','#000',2,'c');
+      textO(SHOP.en1,W/2,ly,'#ff6ad5','#000',4,'c'); textO(SHOP.en2,W/2,ly+34,'#5ef2ff','#000',4,'c'); textO('BEER RUSH',W/2,ly+74,'#ffd23f','#000',2,'c');
     }
     if(Math.floor(t*2)%2) textO('TAP TO START',W/2,ly+lh+26,'#ffffff','#c02020',2,'c');
     { const b=rkTitleBtn(); rkBtn(b,'RANKING',true,1); }
@@ -1905,7 +2018,7 @@ function rankFanfare(T){
 /* ===================== 랭킹 (도트 UI + Firebase Realtime Database REST) ===================== */
 const FB_URL='https://beer-pouring-game-default-rtdb.asia-southeast1.firebasedatabase.app';      // ★ 여기에 Firebase Realtime Database 주소 입력. 예) 'https://내프로젝트-default-rtdb.asia-southeast1.firebasedatabase.app'  (비워두면 이 기기 안에서만 저장)
 const rk={mode:null,list:[],state:'idle',msg:'',name:'',prompted:false,sending:false,focusReq:false,done:false,uid:''};
-chLoadCfg(); introLoadCfg();
+chLoadCfg(); introLoadCfg(); proLoadCfg();
 try{ rk.uid=localStorage.getItem('cp_uid')||''; if(!rk.uid){ rk.uid='u'+Math.random().toString(36).slice(2,10)+Date.now().toString(36); localStorage.setItem('cp_uid',rk.uid); } rk.name=localStorage.getItem('cp_nick')||''; }catch(e){ rk.uid=rk.uid||('u'+Math.random().toString(36).slice(2,12)); }
 const rkIn=document.createElement('input');
 rkIn.type='text'; rkIn.inputMode='text'; rkIn.enterKeyHint='done'; rkIn.setAttribute('autocapitalize','off'); rkIn.spellcheck=false; rkIn.maxLength=8; rkIn.autocomplete='off'; rkIn.setAttribute('aria-label','닉네임'); rkIn.id='rkIn';
@@ -1917,7 +2030,7 @@ rkIn.addEventListener('focus',()=>{ rkFix(); setTimeout(rkFix,150); setTimeout(r
 if(window.visualViewport){ window.visualViewport.addEventListener('scroll',rkFix); window.visualViewport.addEventListener('resize',rkFix); }
 rkIn.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.isComposing){ e.preventDefault(); rkIn.blur(); rkSubmit(); } else if(e.key==='Escape'){ rkIn.blur(); } });
 function rkKey(name){ return rk.uid+'-'+Array.from(name).map(c=>c.codePointAt(0).toString(36)).join('_'); }      // 기기ID + 이름 → 이름마다 별도 기록 (Firebase 키 금지문자 회피)
-function rkBase(){ return FB_URL.replace(/\/+$/,''); }
+function rkBase(){ return FB_URL.replace(/\/+$/,'')+(SHOP.dbRoot?'/'+SHOP.dbRoot.replace(/^\/+|\/+$/g,''):''); }
 function rkFetch(url,opt){      // AbortSignal/cache 옵션은 일부 뷰어(앱 미리보기)에서 복제 오류가 나므로 쓰지 않고, 타임아웃은 Promise.race로 처리
   return Promise.race([fetch(url,opt||{}),new Promise((_,rej)=>setTimeout(()=>rej(new Error('TIMEOUT')),8000))]);
 }
@@ -2048,8 +2161,8 @@ function drawReceipt(opt){
     let y=PY+12;
     const dash=()=>{ if(dr){ for(let x=L;x<Rr;x+=4) R(x,y,2,1,INK); } y+=7; };
     const row=(l,mid,r,col)=>{ if(dr){ text(l,L,y,col||INK,1,'l'); if(mid) text(mid,PX+98,y,col||INK,1,'l'); text(r,Rr,y,col||INK,1,'r'); } y+=10; };
-    if(dr){ text('CRAFT PEEPEE',PX+(PW>>1),y,INK,2,'c'); } y+=17;
-    if(dr){ text('FOR DAEJEON CRAFT BEER',PX+(PW>>1),y,FADE,1,'c'); } y+=11;
+    if(dr){ text(SHOP.en,PX+(PW>>1),y,INK,2,'c'); } y+=17;
+    if(dr){ text(SHOP.tagline,PX+(PW>>1),y,FADE,1,'c'); } y+=11;
     // 상태 도장
     if(dr){ const lbl=state==='clear'?'ALL CLEAR!':'GAME OVER', col=state==='clear'?GRN:RED, w=tw(lbl,2)+16, x=PX+((PW-w)>>1);
       R(x,y,w,21,col); R(x+1,y+1,w-2,19,PAPER); R(x+3,y+3,w-6,15,col); R(x+4,y+4,w-8,13,PAPER); text(lbl,PX+(PW>>1),y+5,col,2,'c'); } y+=27;
