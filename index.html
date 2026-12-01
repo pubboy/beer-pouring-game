@@ -24,7 +24,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;image-rendering:cr
    CRAFT PEEPEE - 16bit pub pour game (single file, 240 x ~426 virtual px)
    ==================================================================== */
 const W=240; let H=426;
-const TOP_H=58, TAP_H=168, CNT_H=26, LANES=4, LW=W/LANES, ROUND_T=45;
+const TOP_H=58, TAP_H=168, CNT_H=26, LANES=4, LW=W/LANES, ROUND_T=35;
 const BASE_RATE=0.19;      // 잔 용량 대비 초당 채움 비율 (1배속). 낮출수록 PERFECT가 쉬워짐
 const FOAM_BURST=0.3;      // 이 시간보다 짧게 누르면 거품만 나옴
 const MILKO_WAIT=0.5;      // 밀코: 이 시간 동안 안 누르면 판정
@@ -409,7 +409,7 @@ let chanceUsed=false, chPh=0, chT=0, chPage=0, chTyped=0, chWait=0, chSnap=null,
 const CH_SW=0.9, CH_FS=13;
 function chCapture(){ if(!chSnap) chSnap=document.createElement('canvas'); chSnap.width=cv.width; chSnap.height=cv.height; chSnap.getContext('2d').drawImage(cv,0,0); }
 let dying=0, rushOn=false;
-function bonusRush(){ return round===3&&!chanceUsed&&!tut&&roundLeft>0&&roundLeft<=15; }      // 3라운드 마지막 15초: 보너스 페이지 유도 난이도
+function bonusRush(){ return round===3&&!chanceUsed&&!tut&&roundLeft>0&&roundLeft<=12; }      // 3라운드 마지막 12초: SPEED UP 구간
 function gameOver(){
   if(!chanceUsed&&!tut){ if(dying<=0){ dying=1.2; flashT=0.35; flashCol='#ff2a2a'; shakeT=0.6; } }      // 붉게 변한 손님(BAD) 연출을 보여준 뒤 기회 페이지로
   else finish('over');
@@ -1871,7 +1871,7 @@ function drawOverlay(){
   }
 }
 
-function rankTier(v){ return v>=300000?4:(v>=200000?3:(v>=100000?2:(v>=30000?1:0))); }
+function rankTier(v){ return v>=225000?4:(v>=150000?3:(v>=75000?2:(v>=22500?1:0))); }      // 라운드 35초 기준 (45초 기준의 75%: 3만/10만/20만/30만 → 2.25만/7.5만/15만/22.5만)
 function rankOf(v){ return ['NEWBIE','ROOKIE','BEERTENDER','PUB MASTER','BEER GOD'][rankTier(v)]; }
 let fanfareDone=false;
 function rankFanfare(T){
@@ -2422,7 +2422,7 @@ function update(dt){
     if(dying<=0) fillQueue();
     if(hold&&holdCust&&holdCust.state!=='wait'&&holdCust.state!=='walkin') endHold();      // 안내 손님 응대 종료 → 시간 시작
     if(!hold&&!tut&&dying<=0&&roundLeft>0) roundLeft=Math.max(0,roundLeft-dt);
-    if(round>=2&&!rushDone&&!rush&&roundLeft<=24&&roundLeft>12) startRush();      // 해피아워는 2라운드부터
+    if(round>=2&&!rushDone&&!rush&&roundLeft<=20&&roundLeft>12) startRush();      // 해피아워는 2라운드부터. 남은 20~13초 (7초 진행 → SPEED UP 구간(12초)과 겹치지 않음)
     if(rush){ rush.t+=dt; if(rush.t>=rush.dur) endRush(); }
     if(combo>comboSeen&&[3,5,8,10,15].includes(combo)){
       const cf=(tx,y,col)=>{ floater(W/2,y,tx,col,3); floaters[floaters.length-1].life=1.2; };
