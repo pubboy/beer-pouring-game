@@ -857,20 +857,65 @@ function admLim(inp,max){
   return cnt;
 }
 const LIM={pro:20,bubble:14,talk:50,quiz:40,opt:12};
-function admClose(){ if(admEl){ admEl.remove(); admEl=null; } admOpen=false; paused=admWasPaused; }
+function admClose(){ if(admEl){ admEl.remove(); admEl=null; } admOpen=false; admAuth=null; paused=admWasPaused; }
 function admOpenUI(){
   if(admOpen) return; admOpen=true; admWasPaused=paused; if(state==='play') paused=true;
   admEl=ah('div','position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;background:rgba(14,10,22,.97);color:#eee;font:14px/1.45 -apple-system,"Malgun Gothic","Noto Sans KR",sans-serif;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 14px 90px;box-sizing:border-box');
   admEl.id='admUI'; document.body.appendChild(admEl); admLogin();
 }
+/* 관리자 로그인: Firebase 이메일/비밀번호 (FB_URL 사용 시). FB_URL이 비어 있는 로컬/테스트본만 ADM_PW 사용 */
+let admAuth=null;      // {tok,ref,exp} — 메모리에만 보관 (닫으면 로그아웃)
+async function admSignIn(email,pw){
+  let r; try{ r=await rkFetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(FB_API_KEY),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,password:pw,returnSecureToken:true})}); }
+  catch(e){ throw new Error('네트워크 오류예요. 다시 시도해 주세요'); }
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.idToken){
+    const c=(j.error&&j.error.message)||'';
+    throw new Error(/TOO_MANY/.test(c)?'시도가 너무 많아요. 잠시 후 다시 해 주세요':/API_KEY/.test(c)?'API 키가 올바르지 않아요':/OPERATION_NOT_ALLOWED/.test(c)?'Firebase에서 이메일 로그인이 꺼져 있어요':/INVALID|EMAIL_NOT_FOUND|PASSWORD|USER_DISABLED/.test(c)?'이메일 또는 비밀번호가 틀렸어요':'로그인 실패 ('+c.slice(0,30)+')');
+  }
+  admAuth={tok:j.idToken,ref:j.refreshToken,exp:Date.now()+(+j.expiresIn||3600)*1000};
+}
+async function admToken(){
+  if(!admAuth) throw new Error('다시 로그인해 주세요');
+  if(Date.now()>admAuth.exp-60000){
+    let r,j; try{ r=await rkFetch('https://securetoken.googleapis.com/v1/token?key='+encodeURIComponent(FB_API_KEY),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(admAuth.ref)}); j=await r.json().catch(()=>({})); }catch(e){ throw new Error('네트워크 오류예요. 다시 시도해 주세요'); }
+    if(!r.ok||!j.id_token){ admAuth=null; throw new Error('로그인이 만료됐어요. 닫고 다시 로그인해 주세요'); }
+    admAuth={tok:j.id_token,ref:j.refresh_token||admAuth.ref,exp:Date.now()+(+j.expires_in||3600)*1000};
+  }
+  return admAuth.tok;
+}
 function admLogin(){
   admEl.textContent='';
-  const inp=ah('input',A_I); inp.type='password'; inp.setAttribute('inputmode','numeric'); inp.placeholder='비밀번호'; inp.autocomplete='off';
-  const msg=ah('div','color:#ff7a7a;min-height:22px');
-  const go=()=>{ if(inp.value===ADM_PW) admMain('rank'); else { msg.textContent='비밀번호가 틀렸어요'; inp.value=''; } };
-  inp.addEventListener('keydown',e=>{ if(e.key==='Enter') go(); });
-  admEl.append(ah('h2','margin:30px 0 10px;color:#ffd23f','관리자 모드'),inp,msg,abtn('확인',A_B,go),abtn('닫기',A_G,admClose));
-  setTimeout(()=>{ try{ inp.focus(); }catch(e){} },60);
+  const msg=ah('div','color:#ff7a7a;min-height:22px;white-space:pre-line');
+  const title=ah('h2','margin:30px 0 10px;color:#ffd23f','관리자 모드');
+  if(!FB_URL){      // 로컬/테스트본: 기존 비밀번호
+    const inp=ah('input',A_I); inp.type='password'; inp.setAttribute('inputmode','numeric'); inp.placeholder='비밀번호'; inp.autocomplete='off';
+    const go=()=>{ if(inp.value===ADM_PW) admMain('rank'); else { msg.textContent='비밀번호가 틀렸어요'; inp.value=''; } };
+    inp.addEventListener('keydown',e=>{ if(e.key==='Enter') go(); });
+    admEl.append(title,inp,msg,abtn('확인',A_B,go),abtn('닫기',A_G,admClose));
+    setTimeout(()=>{ try{ inp.focus(); }catch(e){} },60);
+    return;
+  }
+  if(!FB_API_KEY){
+    admEl.append(title,ah('div','margin:8px 0 14px;color:#ffb35a','관리자 로그인이 아직 설정되지 않았어요.\n(제작자에게 문의해 주세요)'),abtn('닫기',A_G,admClose));
+    return;
+  }
+  const em=ah('input',A_I); em.type='email'; em.placeholder='관리자 이메일'; em.autocomplete='off'; em.setAttribute('autocapitalize','off'); em.setAttribute('autocorrect','off');
+  try{ em.value=localStorage.getItem('cp_adm_email')||''; }catch(e){}
+  const pw=ah('input',A_I); pw.type='password'; pw.placeholder='비밀번호'; pw.autocomplete='off';
+  let busy=false;
+  const go=async()=>{
+    if(busy) return; const e=em.value.trim(), p=pw.value;
+    if(!e||!p){ msg.style.color='#ff7a7a'; msg.textContent='이메일과 비밀번호를 입력해 주세요'; return; }
+    busy=true; msg.style.color='#bbb'; msg.textContent='로그인 중...';
+    try{ await admSignIn(e,p); try{ localStorage.setItem('cp_adm_email',e); }catch(x){} if(admEl) admMain('rank'); }
+    catch(x){ msg.style.color='#ff7a7a'; msg.textContent=String(x.message||'로그인 실패'); pw.value=''; }
+    busy=false;
+  };
+  em.addEventListener('keydown',ev=>{ if(ev.key==='Enter') pw.focus(); });
+  pw.addEventListener('keydown',ev=>{ if(ev.key==='Enter') go(); });
+  admEl.append(title,em,pw,msg,abtn('로그인',A_B,go),abtn('닫기',A_G,admClose));
+  setTimeout(()=>{ try{ (em.value?pw:em).focus(); }catch(e){} },60);
 }
 function admMain(tab){
   admEl.textContent='';
@@ -893,7 +938,12 @@ async function admRanksFetch(){
     return Object.keys(o).filter(k=>o[k]&&typeof o[k]==='object').map(k=>({id:k,name:String(o[k].name||'???'),best:+o[k].best||0,rank:o[k].rank||''})); }
   return rkLocal();
 }
-async function admReq(path,method,body){ const r=await rkFetch(rkBase()+path,{method,headers:{'Content-Type':'application/json'},body:body==null?undefined:JSON.stringify(body)}); if(!r.ok) throw new Error('HTTP '+r.status+(r.status===401||r.status===403?' (Firebase Rules 확인)':'')); }
+async function admReq(path,method,body){
+  let url=rkBase()+path;
+  if(FB_URL){ const t=await admToken(); url+=(url.indexOf('?')<0?'?':'&')+'auth='+encodeURIComponent(t); }
+  const r=await rkFetch(url,{method,headers:{'Content-Type':'application/json'},body:body==null?undefined:JSON.stringify(body)});
+  if(!r.ok) throw new Error('HTTP '+r.status+(r.status===401||r.status===403?' (권한 없음: 관리자 계정/Firebase 규칙 확인)':''));
+}
 async function admDelOne(id){ if(FB_URL) await admReq('/ranks/'+id+'.json','DELETE'); else localStorage.setItem('cp_rank_local',JSON.stringify(rkLocal().filter(x=>x.id!==id))); }
 async function admResetOne(id){ if(FB_URL) await admReq('/ranks/'+id+'.json','PATCH',{best:0,rank:rankOf(0)}); else localStorage.setItem('cp_rank_local',JSON.stringify(rkLocal().map(x=>x.id===id?Object.assign({},x,{best:0,rank:rankOf(0)}):x))); }
 async function admDelAll(){ if(FB_URL) await admReq('/ranks.json','DELETE'); else localStorage.setItem('cp_rank_local','[]'); }
@@ -2017,6 +2067,7 @@ function rankFanfare(T){
 }
 /* ===================== 랭킹 (도트 UI + Firebase Realtime Database REST) ===================== */
 const FB_URL='https://beer-pouring-game-default-rtdb.asia-southeast1.firebasedatabase.app';      // ★ 여기에 Firebase Realtime Database 주소 입력. 예) 'https://내프로젝트-default-rtdb.asia-southeast1.firebasedatabase.app'  (비워두면 이 기기 안에서만 저장)
+const FB_API_KEY='AIzaSyDLoofwl0-Ec_Llp1KHokFj6c-K5rl-m9Q';      // ★ Firebase 웹 API 키 (프로젝트 설정 > 일반 > 웹 API 키). 공개돼도 되는 값. 관리자 로그인에 사용
 const rk={mode:null,list:[],state:'idle',msg:'',name:'',prompted:false,sending:false,focusReq:false,done:false,uid:''};
 chLoadCfg(); introLoadCfg(); proLoadCfg();
 try{ rk.uid=localStorage.getItem('cp_uid')||''; if(!rk.uid){ rk.uid='u'+Math.random().toString(36).slice(2,10)+Date.now().toString(36); localStorage.setItem('cp_uid',rk.uid); } rk.name=localStorage.getItem('cp_nick')||''; }catch(e){ rk.uid=rk.uid||('u'+Math.random().toString(36).slice(2,12)); }
