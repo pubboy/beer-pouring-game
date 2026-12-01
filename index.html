@@ -481,7 +481,7 @@ function chanceTap(p){
 }
 function retryRound(){
   initAudio(); resetInputs(); paused=false; state='play';
-  lives=1; roundLeft=ROUND_T; customers=[]; floaters=[]; parts=[]; combo=0; rush=null; rushDone=false; queue=[]; shakeT=0; flashT=0; overT=0;
+  fasterT=0; lives=1; roundLeft=ROUND_T; customers=[]; floaters=[]; parts=[]; combo=0; rush=null; rushDone=false; queue=[]; shakeT=0; flashT=0; overT=0;
   beginRound(round); introPending=0; pendingTut=0; hold=0; holdCust=null;      // 같은 라운드를 목숨 1개로 다시 시작
   spawnT=1.0; bannerT=2.0; bannerText='ROUND '+round; bannerSub='LAST CHANCE! GO!GO!';
   if(sfxBus){ try{ sfxBus.gain.cancelScheduledValues(AC.currentTime); sfxBus.gain.setValueAtTime(1,AC.currentTime); }catch(e){} }
@@ -705,7 +705,7 @@ let pendingTut=0;      // 라운드 표시가 사라진 뒤 안내용 첫 손님
 const SPAWN_CUTOFF=3;  // 라운드 종료 3초 전부터 새 손님 입장 중단
 let hold=0, holdCust=null;      // 라운드 시작 안내: 첫 입력 전까지 시간 정지 (1/2/3=라운드)
 let servedOnce=false, hintM={c:null,t:0,done:false}, hintS={c:null,t:0,done:false};
-let customers=[], floaters=[], parts=[], bannerT=0, bannerText='', bannerSub='', shakeT=0, flashT=0, flashCol='#fff';
+let fasterT=0, customers=[], floaters=[], parts=[], bannerT=0, bannerText='', bannerSub='', shakeT=0, flashT=0, flashCol='#fff';
 let lastTip=0, lastTipT=0, overT=0;
 let best=0; try{best=parseFloat(localStorage.getItem('cp_best_krw2'))||0;}catch(e){}
 const glasses=[], lever=[0,0,0,0];
@@ -721,7 +721,8 @@ function laneActive(i){
   return false;
 }
 function ptOf(cx,cy){const r=cv.getBoundingClientRect(); return {x:(cx-r.left)/r.width*W,y:(cy-r.top)/r.height*H};}
-function laneOfPoint(p){ if(p.y<TOP_H||p.x<0||p.x>=W) return -1; return clamp(Math.floor(p.x/LW),0,LANES-1); }
+function laneOfPoint(p){ if(p.y<tapTop-14||p.x<0||p.x>=W) return -1;      // 탭(레버) 영역만 반응. 손님 쪽을 눌러도 맥주가 나오지 않음 (소주 아저씨/강아지는 sojuHit·petRub이 따로 처리)
+   return clamp(Math.floor(p.x/LW),0,LANES-1); }
 function syncTouches(e){
   const live=new Set(); for(const tt of e.touches) live.add(tt.identifier);
   for(const id of Array.from(touchLane.keys())) if(!live.has(id)) touchLane.delete(id);
@@ -1840,6 +1841,15 @@ function drawOverlay(){
     if(bannerSub) textO(bannerSub,W/2,cy+38,'#ffffff','#000',1,'c');
     ctx.globalAlpha=1;
   }
+  if(fasterT>0&&state==='play'){      // 3라운드 마지막 구간: FASTER!! 번쩍번쩍
+    const ph=Math.floor(t*14)%2, fade=clamp(fasterT*2.5,0,1), pulse=1+Math.sin(t*30)*0.06, cy=Math.round(H/2)-34;
+    ctx.globalAlpha=fade*(ph?0.7:0.45); R(0,cy-4,W,66,ph?'#c4161c':'#ffd23f');
+    ctx.globalAlpha=fade*0.25*(1-ph); R(0,0,W,H,'#ff3b30');
+    ctx.globalAlpha=fade; ctx.save(); ctx.translate(W/2,cy+30); ctx.scale(pulse,pulse); ctx.translate(-W/2,-(cy+30));
+    textO('FASTER!!',W/2,cy+6,ph?'#ffffff':'#ffd23f',ph?'#c4161c':'#000',4,'c');
+    textO('HURRY UP!',W/2,cy+46,ph?'#ffd23f':'#ffffff','#000',1,'c');
+    ctx.restore(); ctx.globalAlpha=1;
+  }
   if(state==='title'){
     if(CHI.bg){      // 보너스(기회) 페이지와 같은 펍 배경을 화면 가득(cover) 깔고 어둡게
       const iw=CHI.bg.naturalWidth, ih=CHI.bg.naturalHeight, k=Math.max(W/iw,H/ih), sw=W/k, sh=H/k;
@@ -2125,7 +2135,7 @@ function startGame(tutorial){
   chanceUsed=false; state='play'; tips=0; lives=3; round=1; roundLeft=ROUND_T; customers=[]; floaters=[]; parts=[]; combo=0; rush=null; rushDone=false; comboSeen=0;
   servedOnce=false; hintM={c:null,t:0,done:false}; hintS={c:null,t:0,done:false}; hintP={c:null,t:0,done:false}; hintC={c:null,t:0,done:false}; crazySeen=false; lastSp=''; queue=[]; newStats();
   for(const g of glasses){Object.assign(g,{state:'idle',kind:'beer',beer:0,foam:0,pressT:0,pressBeer:0,pressFoam:0,locked:false,needRelease:false,wasPouring:false,idleT:0,cust:null,hp:0});}
-  spawnT=0.5; bannerT=1.8; bannerText='ROUND 1'; bannerSub=''; lastTipT=0; shakeT=0; overT=0; flashT=0;
+  fasterT=0; spawnT=0.5; bannerT=1.8; bannerText='ROUND 1'; bannerSub=''; lastTipT=0; shakeT=0; overT=0; flashT=0;
   tone(523,0.1,'square',0.05,null,0);tone(659,0.1,'square',0.05,null,0.1);tone(784,0.18,'square',0.05,null,0.2);
   tut=0; tutCusts=[];
   if(tutorial){ tut=1; tutPhase='intro'; tutT=0; bannerT=0; hold=0; holdCust=null; pendingTut=0; spawnT=99; }
@@ -2213,20 +2223,19 @@ function arrive(c){
   const D=DIFF[round-1], g=glasses[c.lane];
   c.state='wait';
   if(c.kind==='pet'){
-    c.pmax=c.patience=D.petT; c.expr='wait';
+    c.pmax=c.patience=D.petT*(bonusRush()?0.5:1); c.expr='wait';
     g.state='idle'; g.cust=null; g.locked=true;
     tone(1100,0.06,'square',0.03);tone(1500,0.08,'square',0.03,null,0.07);
     return;
   }
   if(c.kind==='soju'){
     c.pmax=c.patience=D.sojuT; c.expr='wait';
-    if(bonusRush()) c.pmax=c.patience=1.8;
+    if(bonusRush()) c.pmax=c.patience=D.sojuT*0.5;      // FASTER 구간: 기다리는 시간 절반
     g.state='idle'; g.cust=null; g.locked=true;
     tone(1320,0.06,'square',0.03);tone(990,0.08,'square',0.03,null,0.06);
     return;
   }
-  c.pmax=c.patience=D.pat*(0.85+Math.random()*0.3)*(c.kind==='alien'?1.7:1);
-  if(bonusRush()) c.pmax=c.patience=1.3;
+  c.pmax=c.patience=D.pat*(0.85+Math.random()*0.3)*(c.kind==='alien'?1.7:1)*(bonusRush()?0.5:1);      // FASTER 구간: 기다리는 시간 절반
   Object.assign(g,{state:'fill',kind:c.kind,beer:0,foam:0,pressT:0,pressBeer:0,pressFoam:0,locked:false,wasPouring:false,idleT:0,taps:0,st:0,tick:0,hp:0,cust:c,
     mult:2+3*Math.pow(Math.random(),1.25),needRelease:laneActive(c.lane)});
   tone(1320,0.08,'square',0.03);
@@ -2399,6 +2408,7 @@ function update(dt){
   if(lastTipT>0) lastTipT-=dt;
   if(shakeT>0) shakeT-=dt;
   if(bannerT>0) bannerT-=dt;
+  if(fasterT>0) fasterT-=dt;
   if(flashT>0) flashT-=dt;
   if(state!=='title') overT+=dt;
   if((state==='over'||state==='clear')&&!rk.prompted&&overT>3.2&&tips>0&&!rk.mode){ rk.prompted=true; rkPrompt(false); }
@@ -2429,10 +2439,14 @@ function update(dt){
   if(state==='play'){
     const D=DIFF[round-1]; if(!hold) spawnT-=dt;
     if(bonusRush()){
-      if(!rushOn){ rushOn=true; for(const c of customers) if(c.state==='wait'&&c.kind!=='pet'){ c.patience=Math.min(c.patience,1.6); c.pmax=Math.min(c.pmax,1.6); } }
+      if(!rushOn){      // FASTER 구간 시작: 번쩍 연출 + 이미 기다리던 손님도 남은 시간 절반
+        rushOn=true; fasterT=2.4; flashT=0.35; flashCol='#ff3b30'; shakeT=0.4;
+        for(const c of customers) if(c.state==='wait'){ c.patience*=0.5; c.pmax*=0.5; }
+        tone(880,0.09,'square',0.06,null,0);tone(660,0.09,'square',0.06,null,0.1);tone(880,0.09,'square',0.06,null,0.2);tone(1320,0.2,'square',0.06,null,0.3);
+      }
     } else rushOn=false;
     if(!hold&&!tut&&roundLeft>SPAWN_CUTOFF&&customers.length<((rush||bonusRush())?4:D.max)&&spawnT<=0){
-      spawn(); spawnT=D.gap*(rush?0.4:1)*(bonusRush()?0.4:1)*(0.7+Math.random()*0.6);
+      spawn(); spawnT=D.gap*(rush?0.4:1)*(bonusRush()?0.5:1)*(0.7+Math.random()*0.6);
       if(customers.length===0) spawnT=0.5;
     }
   }
@@ -2469,7 +2483,7 @@ function render(){
   if(shakeT>0) ctx.translate(Math.round((Math.random()-0.5)*5),Math.round((Math.random()-0.5)*5));
   drawWall();
   if(XMAS&&state!=='title') drawXmasGarland();
-  drawQueue();
+  // drawQueue();      // 3라운드 배경에서 줄 서 있는 손님들(어두운 실루엣)은 표시하지 않음. 다음 손님 순서 정하는 로직(queue)은 그대로
   for(const c of customers) drawCustomer(c);
   if(!SP.ready){ ctx.restore(); drawHudBand(); textO(SP.failed?'IMAGE ERROR':'LOADING...',W/2,H/2,'#ffd23f','#000',2,'c'); return; }
   drawCounter();
