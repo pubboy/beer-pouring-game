@@ -2178,10 +2178,17 @@ const rk={mode:null,list:[],state:'idle',msg:'',name:'',prompted:false,sending:f
 chLoadCfg(); introLoadCfg(); proLoadCfg();
 try{ rk.uid=localStorage.getItem('cp_uid')||''; if(!rk.uid){ rk.uid='u'+Math.random().toString(36).slice(2,10)+Date.now().toString(36); localStorage.setItem('cp_uid',rk.uid); } rk.name=localStorage.getItem('cp_nick')||''; }catch(e){ rk.uid=rk.uid||('u'+Math.random().toString(36).slice(2,12)); }
 const rkIn=document.createElement('input');
-rkIn.type='text'; rkIn.inputMode='text'; rkIn.enterKeyHint='done'; rkIn.setAttribute('autocapitalize','off'); rkIn.spellcheck=false; rkIn.maxLength=7; rkIn.autocomplete='off'; rkIn.setAttribute('aria-label','닉네임'); rkIn.id='rkIn';
+let RK_MAXW=0;
+function rkClipName(v){      // 닉네임 길이 제한: 글자 수가 아니라 화면 폭 기준(한글 7자 폭까지 → 영문은 더 많이), 최대 12자
+  if(!RK_MAXW) RK_MAXW=korW('가나다라마바사',12);
+  v=String(v).slice(0,12);
+  while(v.length>1&&korW(v,12)>RK_MAXW) v=v.slice(0,-1);
+  return v;
+}
+rkIn.type='text'; rkIn.inputMode='text'; rkIn.enterKeyHint='done'; rkIn.setAttribute('autocapitalize','off'); rkIn.spellcheck=false; rkIn.maxLength=12; rkIn.autocomplete='off'; rkIn.setAttribute('aria-label','닉네임'); rkIn.id='rkIn';
 rkIn.style.cssText='position:fixed;left:0;top:0;width:60px;height:24px;opacity:0.01;color:transparent;caret-color:transparent;background:transparent;font-size:16px;border:0;padding:0;margin:0;z-index:5;pointer-events:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:text;user-select:text;touch-action:auto';
 document.body.appendChild(rkIn);
-rkIn.addEventListener('input',()=>{ let v=rkIn.value.replace(/[^0-9A-Za-zᄀ-ᇿ㄰-㆏가-힣 _\-.!]/g,''); if(v!==rkIn.value) rkIn.value=v; rk.name=v.slice(0,7); });
+rkIn.addEventListener('input',()=>{ let v=rkIn.value.replace(/[^0-9A-Za-zᄀ-ᇿ㄰-㆏가-힣 _\-.!]/g,''); if(v!==rkIn.value) rkIn.value=v; v=rkClipName(v); if(v!==rkIn.value) rkIn.value=v; rk.name=v; });
 const rkFix=()=>{ if(document.activeElement===rkIn){ window.scrollTo(0,0); document.documentElement.scrollTop=0; document.body.scrollTop=0; } };
 rkIn.addEventListener('focus',()=>{ rkFix(); setTimeout(rkFix,150); setTimeout(rkFix,400); });
 if(window.visualViewport){ window.visualViewport.addEventListener('scroll',rkFix); window.visualViewport.addEventListener('resize',rkFix); }
@@ -2199,14 +2206,14 @@ async function rkLoad(){
     if(FB_URL){
       const r=await rkFetch(rkBase()+'/ranks.json?orderBy=%22best%22&limitToLast=10'); if(!r.ok) throw new Error('HTTP '+r.status);
       const o=(await r.json())||{};
-      arr=Object.keys(o).filter(k=>o[k]&&typeof o[k].best==='number'&&o[k].best>0).map(k=>({id:k,name:String(o[k].name||'???').slice(0,7),best:o[k].best,rank:o[k].rank||''}));
+      arr=Object.keys(o).filter(k=>o[k]&&typeof o[k].best==='number'&&o[k].best>0).map(k=>({id:k,name:String(o[k].name||'???').slice(0,12),best:o[k].best,rank:o[k].rank||''}));
     } else arr=rkLocal().filter(x=>x.best>0);
     arr.sort((a,b)=>b.best-a.best); rk.list=arr.slice(0,10); rk.state='ok';
   }catch(e){ rk.state='err'; rk.errMsg=(e&&e.message)?String(e.message).slice(0,24):'?'; }
 }
 async function rkSubmit(){
   if(rk.sending||rk.mode!=='reg') return;
-  const name=rk.name.trim().slice(0,7);
+  const name=rkClipName(rk.name.trim());
   if(!name){ rk.msg='닉네임을 입력해 주세요!'; tone(200,0.12,'square',0.05,120); return; }
   rk.sending=true; rk.msg='전송 중...';
   try{ localStorage.setItem('cp_nick',name); }catch(e){}
@@ -2279,7 +2286,7 @@ function drawRank(){
     korText('랭킹등록',W/2+1,P.y+9,'#7a2a00',17,'c'); korText('랭킹등록',W/2,P.y+8,'#ffd23f',17,'c');
     korText('이번 매출',P.x+12,P.y+32,'#cfd6e0',12,'l'); text(won(tips),P.x+P.w-12,P.y+35,'#7cff7c',1,'r');
     korText('등급',P.x+12,P.y+50,'#cfd6e0',12,'l'); text(rankOf(tips),P.x+P.w-12,P.y+53,rankTier(tips)>=3?'#ff8ae0':'#ffe27a',1,'r');
-    korText('닉네임 (최대 7자)',P.x+12,P.y+68,'#9a9aa6',11,'l');
+    korText('닉네임 (한글 7자 길이까지)',P.x+12,P.y+68,'#9a9aa6',11,'l');
     const n=r.name, foc=document.activeElement===rkIn;
     R(n.x-1,n.y-1,n.w+2,n.h+2,foc?'#ffd23f':'#8a7a52'); R(n.x,n.y,n.w,n.h,'#000');
     if(rk.name||foc) korText(rk.name+((foc&&Math.floor(t*2.5)%2)?'_':''),n.x+5,n.y+3,'#ffffff',12,'l');
