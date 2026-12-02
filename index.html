@@ -2297,7 +2297,7 @@ function drawRank(){
   } else {
     textO('RANKING',W/2,P.y+8,'#ffd23f','#7a2a00',2,'c');
     text('TOP 10',W/2,P.y+27,'#9a9aa6',1,'c');
-    const rowY=P.y+40, col=['#ffd23f','#dfe6f0','#e49a58'];
+    const rowY=P.y+40, col=['#ffd23f','#f6fbff','#e49a58'];
     for(let i=0;i<10;i++){
       const e=rk.list[i], y=rowY+i*16, me=e&&e.id.indexOf(rk.uid+'-')===0;
       if(me){ R(P.x+5,y-2,P.w-10,14,'#4a3810'); if(Math.floor(t*3)%2) R(P.x+5,y-2,2,14,'#ffd23f'); }
@@ -2309,7 +2309,7 @@ function drawRank(){
           if(ov<=0) text(tn,tx,y+3,RK_COL[tr],1,'l');
           else { const pa=0.9, sp=16, mv=ov/sp, cyc=(pa+mv)*2, q=(t%cyc), off=q<pa?0:(q<pa+mv?(q-pa)*sp:(q<pa*2+mv?ov:ov-(q-pa*2-mv)*sp));
             ctx.save(); ctx.beginPath(); ctx.rect(tx,y+1,cw,12); ctx.clip(); text(tn,tx-Math.round(off),y+3,RK_COL[tr],1,'l'); ctx.restore(); } }
-        text(won(e.best),P.x+P.w-7,y+3,tr>=3?'#ff8ae0':(i<3?col[i]:'#cfd6e0'),1,'r'); }
+        text(won(e.best),P.x+P.w-7,y+3,(i<3?col[i]:'#98a2b4'),1,'r'); }
       else text('-',P.x+19,y+3,'#4a4258',1,'l');
     }
     const st=rk.state==='loading'?'불러오는 중...':(rk.state==='err'?'서버에 연결할 수 없어요 ['+(rk.errMsg||'?')+']':(rk.list.length?'':'아직 기록이 없어요!'));
