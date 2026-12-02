@@ -2295,15 +2295,15 @@ function drawRank(){
       const e=rk.list[i], y=rowY+i*16, me=e&&e.id.indexOf(rk.uid+'-')===0;
       if(me){ R(P.x+5,y-2,P.w-10,14,'#4a3810'); if(Math.floor(t*3)%2) R(P.x+5,y-2,2,14,'#ffd23f'); }
       const c=i<3?col[i]:'#8a96a8';
-      text(String(i+1),P.x+17,y+1,c,1,'r');
+      text(String(i+1),P.x+17,y+3,c,1,'r');
       if(e){ const tr=rankTier(e.best);
         korText(e.name,P.x+19,y-1,me?'#ffffff':'#e8e0cc',12,'l');
-        { const tn=rankOf(e.best), tx=P.x+107, cw=Math.max(20,(P.x+P.w-7-tw(won(e.best),1))-3-tx), ov=tw(tn,1)-cw;      // 등급: 전체 이름. 칸보다 길면 칸 안에서 자동으로 옆으로 흐름
-          if(ov<=0) text(tn,tx,y+1,RK_COL[tr],1,'l');
+        { const tn=rankOf(e.best), tx=P.x+101, cw=Math.max(20,(P.x+P.w-7-tw(won(e.best),1))-3-tx), ov=tw(tn,1)-cw;      // 등급: 전체 이름. 칸보다 길면 칸 안에서 자동으로 옆으로 흐름
+          if(ov<=0) text(tn,tx,y+3,RK_COL[tr],1,'l');
           else { const pa=0.9, sp=16, mv=ov/sp, cyc=(pa+mv)*2, q=(t%cyc), off=q<pa?0:(q<pa+mv?(q-pa)*sp:(q<pa*2+mv?ov:ov-(q-pa*2-mv)*sp));
-            ctx.save(); ctx.beginPath(); ctx.rect(tx,y-1,cw,12); ctx.clip(); text(tn,tx-Math.round(off),y+1,RK_COL[tr],1,'l'); ctx.restore(); } }
-        text(won(e.best),P.x+P.w-7,y+1,tr>=3?'#ff8ae0':(i<3?col[i]:'#cfd6e0'),1,'r'); }
-      else text('-',P.x+19,y+1,'#4a4258',1,'l');
+            ctx.save(); ctx.beginPath(); ctx.rect(tx,y+1,cw,12); ctx.clip(); text(tn,tx-Math.round(off),y+3,RK_COL[tr],1,'l'); ctx.restore(); } }
+        text(won(e.best),P.x+P.w-7,y+3,tr>=3?'#ff8ae0':(i<3?col[i]:'#cfd6e0'),1,'r'); }
+      else text('-',P.x+19,y+3,'#4a4258',1,'l');
     }
     const st=rk.state==='loading'?'불러오는 중...':(rk.state==='err'?'서버에 연결할 수 없어요 ['+(rk.errMsg||'?')+']':(rk.list.length?'':'아직 기록이 없어요!'));
     if(st) korText(st,W/2,P.y+200,rk.state==='err'?'#ff6a5a':'#9a9aa6',11,'c');
