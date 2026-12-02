@@ -2179,8 +2179,8 @@ chLoadCfg(); introLoadCfg(); proLoadCfg();
 try{ rk.uid=localStorage.getItem('cp_uid')||''; if(!rk.uid){ rk.uid='u'+Math.random().toString(36).slice(2,10)+Date.now().toString(36); localStorage.setItem('cp_uid',rk.uid); } rk.name=localStorage.getItem('cp_nick')||''; }catch(e){ rk.uid=rk.uid||('u'+Math.random().toString(36).slice(2,12)); }
 const rkIn=document.createElement('input');
 let RK_MAXW=0;
-function rkClipName(v){      // 닉네임 길이 제한: 글자 수가 아니라 화면 폭 기준(한글 7자 폭까지 → 영문은 더 많이), 최대 12자
-  if(!RK_MAXW) RK_MAXW=korW('가나다라마바사',12);
+function rkClipName(v){      // 닉네임 길이 제한: 글자 수가 아니라 화면 폭 기준(한글 6자 폭 기준 → 영문은 더 많이), 최대 12자
+  if(!RK_MAXW) RK_MAXW=75;      // 한글 6자(약 67)보다 크고 7자(약 78)보다 작은 폭: 닉네임과 등급 사이 간격 확보
   v=String(v).slice(0,12);
   while(v.length>1&&korW(v,12)>RK_MAXW) v=v.slice(0,-1);
   return v;
@@ -2286,7 +2286,7 @@ function drawRank(){
     korText('랭킹등록',W/2+1,P.y+9,'#7a2a00',17,'c'); korText('랭킹등록',W/2,P.y+8,'#ffd23f',17,'c');
     korText('이번 매출',P.x+12,P.y+32,'#cfd6e0',12,'l'); text(won(tips),P.x+P.w-12,P.y+35,'#7cff7c',1,'r');
     korText('등급',P.x+12,P.y+50,'#cfd6e0',12,'l'); text(rankOf(tips),P.x+P.w-12,P.y+53,rankTier(tips)>=3?'#ff8ae0':'#ffe27a',1,'r');
-    korText('닉네임 (한글 7자 길이까지)',P.x+12,P.y+68,'#9a9aa6',11,'l');
+    korText('닉네임 (한글 6자 길이까지)',P.x+12,P.y+68,'#9a9aa6',11,'l');
     const n=r.name, foc=document.activeElement===rkIn;
     R(n.x-1,n.y-1,n.w+2,n.h+2,foc?'#ffd23f':'#8a7a52'); R(n.x,n.y,n.w,n.h,'#000');
     if(rk.name||foc) korText(rk.name+((foc&&Math.floor(t*2.5)%2)?'_':''),n.x+5,n.y+3,'#ffffff',12,'l');
