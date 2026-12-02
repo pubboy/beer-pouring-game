@@ -2178,10 +2178,10 @@ const rk={mode:null,list:[],state:'idle',msg:'',name:'',prompted:false,sending:f
 chLoadCfg(); introLoadCfg(); proLoadCfg();
 try{ rk.uid=localStorage.getItem('cp_uid')||''; if(!rk.uid){ rk.uid='u'+Math.random().toString(36).slice(2,10)+Date.now().toString(36); localStorage.setItem('cp_uid',rk.uid); } rk.name=localStorage.getItem('cp_nick')||''; }catch(e){ rk.uid=rk.uid||('u'+Math.random().toString(36).slice(2,12)); }
 const rkIn=document.createElement('input');
-rkIn.type='text'; rkIn.inputMode='text'; rkIn.enterKeyHint='done'; rkIn.setAttribute('autocapitalize','off'); rkIn.spellcheck=false; rkIn.maxLength=8; rkIn.autocomplete='off'; rkIn.setAttribute('aria-label','닉네임'); rkIn.id='rkIn';
+rkIn.type='text'; rkIn.inputMode='text'; rkIn.enterKeyHint='done'; rkIn.setAttribute('autocapitalize','off'); rkIn.spellcheck=false; rkIn.maxLength=7; rkIn.autocomplete='off'; rkIn.setAttribute('aria-label','닉네임'); rkIn.id='rkIn';
 rkIn.style.cssText='position:fixed;left:0;top:0;width:60px;height:24px;opacity:0.01;color:transparent;caret-color:transparent;background:transparent;font-size:16px;border:0;padding:0;margin:0;z-index:5;pointer-events:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:text;user-select:text;touch-action:auto';
 document.body.appendChild(rkIn);
-rkIn.addEventListener('input',()=>{ let v=rkIn.value.replace(/[^0-9A-Za-zᄀ-ᇿ㄰-㆏가-힣 _\-.!]/g,''); if(v!==rkIn.value) rkIn.value=v; rk.name=v.slice(0,8); });
+rkIn.addEventListener('input',()=>{ let v=rkIn.value.replace(/[^0-9A-Za-zᄀ-ᇿ㄰-㆏가-힣 _\-.!]/g,''); if(v!==rkIn.value) rkIn.value=v; rk.name=v.slice(0,7); });
 const rkFix=()=>{ if(document.activeElement===rkIn){ window.scrollTo(0,0); document.documentElement.scrollTop=0; document.body.scrollTop=0; } };
 rkIn.addEventListener('focus',()=>{ rkFix(); setTimeout(rkFix,150); setTimeout(rkFix,400); });
 if(window.visualViewport){ window.visualViewport.addEventListener('scroll',rkFix); window.visualViewport.addEventListener('resize',rkFix); }
@@ -2199,14 +2199,14 @@ async function rkLoad(){
     if(FB_URL){
       const r=await rkFetch(rkBase()+'/ranks.json?orderBy=%22best%22&limitToLast=10'); if(!r.ok) throw new Error('HTTP '+r.status);
       const o=(await r.json())||{};
-      arr=Object.keys(o).filter(k=>o[k]&&typeof o[k].best==='number'&&o[k].best>0).map(k=>({id:k,name:String(o[k].name||'???').slice(0,8),best:o[k].best,rank:o[k].rank||''}));
+      arr=Object.keys(o).filter(k=>o[k]&&typeof o[k].best==='number'&&o[k].best>0).map(k=>({id:k,name:String(o[k].name||'???').slice(0,7),best:o[k].best,rank:o[k].rank||''}));
     } else arr=rkLocal().filter(x=>x.best>0);
     arr.sort((a,b)=>b.best-a.best); rk.list=arr.slice(0,10); rk.state='ok';
   }catch(e){ rk.state='err'; rk.errMsg=(e&&e.message)?String(e.message).slice(0,24):'?'; }
 }
 async function rkSubmit(){
   if(rk.sending||rk.mode!=='reg') return;
-  const name=rk.name.trim().slice(0,8);
+  const name=rk.name.trim().slice(0,7);
   if(!name){ rk.msg='닉네임을 입력해 주세요!'; tone(200,0.12,'square',0.05,120); return; }
   rk.sending=true; rk.msg='전송 중...';
   try{ localStorage.setItem('cp_nick',name); }catch(e){}
@@ -2268,7 +2268,6 @@ function rkPlaceIn(){      // 실제 입력창을 캔버스의 닉네임 칸 위
   if(k===rkPos) return; rkPos=k;
   const st=rkIn.style; st.left=Math.round(cr.left+n.x*s)+'px'; st.top=Math.round(cr.top+n.y*s)+'px'; st.width=Math.round(n.w*s)+'px'; st.height=Math.round(n.h*s)+'px';
 }
-const RK_NS=12, RK_NY=-1, RK_TS=9, RK_TY=0, rkNW={}; function rkNameW(n){ return rkNW[n]!==undefined?rkNW[n]:(rkNW[n]=Math.ceil(korW(n,RK_NS))); }
 function drawRank(){
   const pe=(rk.mode==='reg')?'auto':'none'; if(rkIn.style.pointerEvents!==pe) rkIn.style.pointerEvents=pe;      // 등록창에서만 입력창이 터치를 직접 받음 → 갤럭시에서도 키보드가 뜸
   if(!rk.mode) return;
@@ -2280,7 +2279,7 @@ function drawRank(){
     korText('랭킹등록',W/2+1,P.y+9,'#7a2a00',17,'c'); korText('랭킹등록',W/2,P.y+8,'#ffd23f',17,'c');
     korText('이번 매출',P.x+12,P.y+32,'#cfd6e0',12,'l'); text(won(tips),P.x+P.w-12,P.y+35,'#7cff7c',1,'r');
     korText('등급',P.x+12,P.y+50,'#cfd6e0',12,'l'); text(rankOf(tips),P.x+P.w-12,P.y+53,rankTier(tips)>=3?'#ff8ae0':'#ffe27a',1,'r');
-    korText('닉네임 (최대 8자)',P.x+12,P.y+68,'#9a9aa6',11,'l');
+    korText('닉네임 (최대 7자)',P.x+12,P.y+68,'#9a9aa6',11,'l');
     const n=r.name, foc=document.activeElement===rkIn;
     R(n.x-1,n.y-1,n.w+2,n.h+2,foc?'#ffd23f':'#8a7a52'); R(n.x,n.y,n.w,n.h,'#000');
     if(rk.name||foc) korText(rk.name+((foc&&Math.floor(t*2.5)%2)?'_':''),n.x+5,n.y+3,'#ffffff',12,'l');
@@ -2296,17 +2295,15 @@ function drawRank(){
       const e=rk.list[i], y=rowY+i*16, me=e&&e.id.indexOf(rk.uid+'-')===0;
       if(me){ R(P.x+5,y-2,P.w-10,14,'#4a3810'); if(Math.floor(t*3)%2) R(P.x+5,y-2,2,14,'#ffd23f'); }
       const c=i<3?col[i]:'#8a96a8';
-      korText(String(i+1),P.x+17,y+RK_NY,c,RK_NS,'r');
-      if(e){ const tr=rankTier(e.best), sc=won(e.best), scW=rkNameW(sc)+2, scX=P.x+P.w-6-scW;
-        const mq=(str,x,cw,col,k,sz,dy)=>{ sz=sz||RK_NS; dy=dy||0; const w=Math.ceil(korW(str,sz))+2, ov=w-cw;      // 칸 안에 들어가면 고정, 넘으면 칸 안에서 자동으로 옆으로 흐름
-          if(ov<=0){ korText(str,x,y+RK_NY+dy,col,sz,'l'); return; }
-          const pa=0.9, sp=16, mv=ov/sp, cyc=(pa+mv)*2, q=((t+k)%cyc), off=q<pa?0:(q<pa+mv?(q-pa)*sp:(q<pa*2+mv?ov:ov-(q-pa*2-mv)*sp));
-          ctx.save(); ctx.beginPath(); ctx.rect(x,y-3,cw,16); ctx.clip(); korText(str,x-Math.round(off),y+RK_NY+dy,col,sz,'l'); ctx.restore(); };
-        const nx=P.x+19, ncw=rkNameW('가나다라마')+2;      // 닉네임 칸: 한글 5자 폭까지 고정
-        mq(e.name,nx,ncw,me?'#ffffff':'#e8e0cc',i*0.37);
-        const tx=nx+ncw+3; mq(rankOf(e.best),tx,Math.max(20,scX-5-tx),RK_COL[tr],0,RK_TS,RK_TY);      // 등급: 9px, 매출(12px)의 윗선에 맞춤
-        korText(sc,scX,y+RK_NY,tr>=3?'#ff8ae0':(i<3?col[i]:'#cfd6e0'),RK_NS,'l'); }
-      else korText('-',P.x+19,y+RK_NY,'#4a4258',RK_NS,'l');
+      text(String(i+1),P.x+17,y+1,c,1,'r');
+      if(e){ const tr=rankTier(e.best);
+        korText(e.name,P.x+19,y-1,me?'#ffffff':'#e8e0cc',12,'l');
+        { const tn=rankOf(e.best), tx=P.x+107, cw=Math.max(20,(P.x+P.w-7-tw(won(e.best),1))-3-tx), ov=tw(tn,1)-cw;      // 등급: 전체 이름. 칸보다 길면 칸 안에서 자동으로 옆으로 흐름
+          if(ov<=0) text(tn,tx,y+1,RK_COL[tr],1,'l');
+          else { const pa=0.9, sp=16, mv=ov/sp, cyc=(pa+mv)*2, q=(t%cyc), off=q<pa?0:(q<pa+mv?(q-pa)*sp:(q<pa*2+mv?ov:ov-(q-pa*2-mv)*sp));
+            ctx.save(); ctx.beginPath(); ctx.rect(tx,y-1,cw,12); ctx.clip(); text(tn,tx-Math.round(off),y+1,RK_COL[tr],1,'l'); ctx.restore(); } }
+        text(won(e.best),P.x+P.w-7,y+1,tr>=3?'#ff8ae0':(i<3?col[i]:'#cfd6e0'),1,'r'); }
+      else text('-',P.x+19,y+1,'#4a4258',1,'l');
     }
     const st=rk.state==='loading'?'불러오는 중...':(rk.state==='err'?'서버에 연결할 수 없어요 ['+(rk.errMsg||'?')+']':(rk.list.length?'':'아직 기록이 없어요!'));
     if(st) korText(st,W/2,P.y+200,rk.state==='err'?'#ff6a5a':'#9a9aa6',11,'c');
