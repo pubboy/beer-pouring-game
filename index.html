@@ -531,7 +531,7 @@ function startChance(){
   chanceUsed=true; dying=0; resetInputs(); stopMusic(); paused=false; chCapture(); vib(VIB_SWIRL_OUT);
   for(const g of glasses){ g.wasPouring=false; g.pressT=0; g.pressBeer=0; g.pressFoam=0; }
   for(let i=0;i<4;i++) pourSnd(i,false,1,0,0);      // 따르던 소리가 기회 페이지까지 이어지지 않도록 끊음
-  state='chance'; chPh=0; chT=0; chPage=0; chTyped=0; chWait=0; chMode='talk'; chQ=null; chWrong=[]; chOptsOn=false; chShakeT=0;
+  state='chance'; chPh=0; chT=0; chPage=0; chTyped=0; chWait=0; chMode='talk'; chQ=null; chWrong=[]; chOptsOn=false; chShakeT=0; chFx=null;
   tone(180,CH_SW,'sine',0.05,1400,0);      // 1번 = 3번(나갈 때)과 같은 소리
 }
 /* 시안성 도트 글씨: 2배 해상도로 그려 이진화한 뒤 절반 크기로 표시 → 도트 느낌은 유지하면서 획 뭉침이 적음 */
@@ -576,24 +576,75 @@ function chSetPage(i){
   if(i===CH_INTRO.length-1){ chShakeT=1.3; vib([80,30,80,30,80,30,160,40,240]); tone(60,0.7,'sawtooth',0.08,35,0); tone(200,0.45,'square',0.05,900,0); tone(1800,0.15,'square',0.05,null,0.5); tone(120,0.5,'sawtooth',0.07,40,0.55); tone(1000,0.1,'square',0.05,null,0.05); tone(1500,0.18,'square',0.05,null,0.12); }      // 퀴즈 타임! 화면 흔들림 + 진동
 }
 function chEnterQuiz(){
-  chMode='quiz'; chQ=CH_QUIZ[Math.floor(Math.random()*CH_QUIZ.length)]; chWrong=[]; chOptsOn=false;
+  chMode='quiz'; chQ=CH_QUIZ[Math.floor(Math.random()*CH_QUIZ.length)]; chWrong=[]; chOptsOn=false; chFx=null;
   chOrder=[0,1,2]; for(let i=2;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); const tmp=chOrder[i]; chOrder[i]=chOrder[j]; chOrder[j]=tmp; }
   chSetText(chQ.q);
 }
 function chNext(){ if(chPage>=CH_INTRO.length-1) chEnterQuiz(); else chSetPage(chPage+1); }
+function chSkipOn(){ return chMode==='talk'&&chPage<CH_INTRO.length-1; }      // SKIP 버튼은 QUIZ TIME! 연출 장(마지막 장) 전까지만 표시·동작
+function chSkip(){ if(chPage<CH_INTRO.length-1) chSetPage(CH_INTRO.length-1); }      // SKIP: 바로 퀴즈로 가지 않고 마지막 장(QUIZ TIME! 연출 + 효과음)으로 이동
 function chEnd(){ chPh=3; chT=0; tone(180,CH_SW,'sine',0.05,1400,0); vib(VIB_SWIRL_OUT); }
 function chOptRects(){
   const bot=Math.round(H*330/480), oy=bot+14+60+6, bw=Math.floor((W-16-8)/3), r=[];
   for(let i=0;i<3;i++) r.push({x:8+i*(bw+4),y:oy,w:bw,h:36});
   return r;
 }
+/* 퀴즈 정답/오답 이펙트 */
+let chFx=null;
+function chFxStart(kind,i){
+  const r=chOptRects()[i], ox=r.x+(r.w>>1), oy=r.y+8;
+  chFx={k:kind,t:0,ps:[]};
+  if(kind==='right'){
+    const cols=['#ffd23f','#ff5a5a','#5ef2ff','#7dff7a','#ff6ad5','#ffffff'];
+    for(let n=0;n<48;n++){ const a=-Math.PI/2+(Math.random()-0.5)*2.5, sp=90+Math.random()*200; chFx.ps.push({x:ox,y:oy,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,g:420,c:cols[n%cols.length],s:(n%3)+2,l:1.1+Math.random()*0.6,l0:0}); }
+  } else {
+    chShakeT=0.3;
+    const cols=['#c4161c','#7a0a10','#2a2a34','#ff6a5a'];
+    for(let n=0;n<18;n++){ const a=(Math.random()-0.5)*Math.PI*1.2-Math.PI/2, sp=30+Math.random()*90; chFx.ps.push({x:W/2+(Math.random()-0.5)*30,y:Math.round(H*330/480)-70,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,g:320,c:cols[n%cols.length],s:(n%2)+2,l:0.8+Math.random()*0.5,l0:0}); }
+  }
+}
+function chFxUpdate(dt){
+  if(!chFx) return; chFx.t+=dt;
+  for(const q of chFx.ps){ q.vy+=q.g*dt; q.x+=q.vx*dt; q.y+=q.vy*dt; q.l0+=dt; }
+  if(chFx.t>2.4) chFx=null;
+}
+function chFxDrawScene(top,mh){      // 장면 영역 안: 번쩍임 + 햇살/도장
+  if(!chFx) return; const f=chFx, t=f.t, cx=W/2, cy=top+mh*0.45, cc=1.70158, c3=cc+1;
+  ctx.save(); ctx.beginPath(); ctx.rect(0,top,W,mh); ctx.clip();
+  const out=t>1.3?Math.max(0,1-(t-1.3)/0.5):1;
+  const pop=Math.min(1,t/(f.k==='right'?0.4:0.25)), k=Math.max(0.02,1+c3*Math.pow(pop-1,3)+cc*Math.pow(pop-1,2));
+  if(f.k==='right'){
+    if(t<0.3){ ctx.fillStyle='rgba(255,236,150,'+(0.75*(1-t/0.3)).toFixed(3)+')'; ctx.fillRect(0,top,W,mh); }
+    ctx.save(); ctx.translate(cx,cy); ctx.globalAlpha=out;
+    const rp=Math.min(1,t/0.35), N=12, rot=t*1.3;
+    for(let a=0;a<N;a++){ const a0=rot+a*Math.PI*2/N, a1=a0+Math.PI/N; ctx.fillStyle=(a%2)?'rgba(255,210,63,0.38)':'rgba(255,255,255,0.20)'; ctx.beginPath(); ctx.moveTo(0,0); ctx.arc(0,0,200*rp,a0,a1); ctx.closePath(); ctx.fill(); }
+    ctx.rotate(-0.1); ctx.scale(k,k);
+    const fs=28, str='정답!', ky=-Math.round(fs/2)-2, fc=(Math.floor(t*10)%4===0)?'#ffffff':'#ffd23f';      // 한글 도트 글씨(굵게) + 금색 글자 + 빨강 테두리(QUIZ TIME! 글씨와 같은 색) + 그림자
+    korText(str,4,ky+4,'#000000',fs,'c');
+    for(const [dx,dy] of [[-2,0],[2,0],[0,-2],[0,2],[-2,-2],[2,2],[-2,2],[2,-2]]) korText(str,dx,ky+dy,'#b3141c',fs,'c');
+    korText(str,0,ky,fc,fs,'c');
+    ctx.restore();
+  } else {
+    if(t<0.4){ ctx.fillStyle='rgba(220,20,30,'+(0.55*(1-t/0.4)).toFixed(3)+')'; ctx.fillRect(0,top,W,mh); }
+    ctx.save(); ctx.translate(cx,cy); ctx.globalAlpha=out; ctx.rotate(Math.sin(t*40)*0.04*Math.max(0,1-t/0.6)); ctx.scale(k,k);
+    for(let pass=0;pass<2;pass++){ const th=pass?5:9, col=pass?'#e0202a':'#000';      // 검정 테두리 → 빨강 X
+      for(let i=-24;i<=24;i+=2){ ctx.fillStyle=col; ctx.fillRect(i-th/2,i-th/2,th,th); ctx.fillRect(-i-th/2,i-th/2,th,th); } }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function chFxDrawTop(){      // 조각/색종이: 화면 위에 겹쳐 그림
+  if(!chFx) return;
+  for(const q of chFx.ps){ if(q.l0>=q.l) continue; const left=q.l-q.l0; ctx.globalAlpha=left<0.3?left/0.3:1; R(Math.round(q.x),Math.round(q.y),q.s,q.s,q.c); }
+  ctx.globalAlpha=1;
+}
 function chPick(i){
   const idx=chOrder[i];
   if(idx===chQ.a){
-    chMode='right'; chOptsOn=false; chSetText(CH_MSG.right);
+    chMode='right'; chOptsOn=false; chSetText(CH_MSG.right); chFxStart('right',i);
     tone(784,0.1,'square',0.05,null,0); tone(988,0.1,'square',0.05,null,0.09); tone(1319,0.12,'square',0.05,null,0.18); tone(1568,0.3,'square',0.05,null,0.28); vib([40,30,40]);
   } else {
-    chWrong.push(i); tone(200,0.28,'square',0.06,90,0); tone(150,0.28,'sawtooth',0.04,70,0); vib(70);
+    chWrong.push(i); chFxStart('wrong',i); tone(200,0.28,'square',0.06,90,0); tone(150,0.28,'sawtooth',0.04,70,0); vib(70);
     chSetText(chWrong.length>=2?CH_MSG.last.split('{정답}').join(chQ.o[chQ.a]):CH_MSG.wrong);
   }
 }
@@ -615,6 +666,7 @@ function retryAudio(){      // 소용돌이로 인게임이 나타난 뒤에 라
 }
 function updateChance(dt){
   chT+=dt; if(chShakeT>0) chShakeT-=dt;
+  chFxUpdate(dt);
   if(chPh===0){ if(chT>=CH_SW){ chPh=1; chT=0; tone(1400,CH_SW,'sine',0.05,180,0); vib(VIB_SWIRL_IN); } }
   else if(chPh===1){ if(chT>=CH_SW){ chPh=2; chSetPage(0); } }
   else if(chPh===2){
@@ -664,7 +716,8 @@ function drawChanceScene(){
   const talking=(chPh===2&&chTyped<chLen);
   if(CHI.boss){
     const bw=Math.round(CHI.boss.naturalWidth*0.77), bh=Math.round(CHI.boss.naturalHeight*0.77);
-    const hop=talking?Math.round(Math.abs(Math.sin(t*20))*2):0, tilt=talking?Math.sin(t*14)*0.03:0;
+    const happy=chFx&&chFx.k==='right'&&chFx.t<1.2, sad=chFx&&chFx.k==='wrong'&&chFx.t<0.5;
+    const hop=talking?Math.round(Math.abs(Math.sin(t*20))*2):(happy?Math.round(Math.abs(Math.sin(chFx.t*16))*5):0), tilt=talking?Math.sin(t*14)*0.03:(sad?Math.sin(chFx.t*55)*0.07*(1-chFx.t/0.5):0);
     ctx.save(); ctx.translate(W/2,bot+4); ctx.rotate(tilt); ctx.imageSmoothingEnabled=true; ctx.drawImage(CHI.boss,-(bw>>1),-bh-hop,bw,bh); ctx.imageSmoothingEnabled=false; ctx.restore();
   }
   ctx.fillStyle='#000'; ctx.fillRect(-8,-8,W+16,top+8); ctx.fillRect(-8,bot,W+16,H-bot+8);
@@ -689,6 +742,7 @@ function drawChanceScene(){
     if(chT<0.3){ ctx.fillStyle='rgba(255,255,255,'+(0.8*(1-chT/0.3))+')'; ctx.fillRect(0,top,W,mh); }  // 등장 순간 번쩍
     ctx.restore();
   }
+  chFxDrawScene(top,mh);
   const quizUI=(chMode==='quiz'), bx=8, bw2=W-16, by=bot+14, bh2=quizUI?60:62;
   pokeBox(bx,by,bw2,bh2);
   if(chPh===2&&chTyped>=chLen&&chMode!=='quiz'&&Math.floor(t*3)%2){ const ax=bx+bw2-18, ay=by+bh2-17, INK='#181818'; R(ax,ay,7,1,INK); R(ax+1,ay+1,5,1,INK); R(ax+2,ay+2,3,1,INK); R(ax+3,ay+3,1,1,INK); }
@@ -712,12 +766,13 @@ function drawChanceScene(){
       ctx.globalAlpha=1;
     }
   }
-  if(chMode==='talk'){
+  if(chSkipOn()){
     const r=proSkipRect();
     R(r.x-1,r.y-1,r.w+2,r.h+2,'#000'); R(r.x,r.y,r.w,r.h,'#2a2a34'); R(r.x,r.y,r.w,1,'#6a6a7a'); R(r.x,r.y+r.h-2,r.w,2,'#14141a');
     text('SKIP',r.x+5,r.y+6,'#ffffff',1,'l');
     for(let k=0;k<2;k++){ const cx=r.x+r.w-15+k*6, cy=r.y+r.h/2|0; for(let i=0;i<4;i++){ R(cx+(i<3?i:5-i),cy-3+i,1,1,'#ffd23f'); R(cx+(i<3?i:5-i),cy+3-i,1,1,'#ffd23f'); } }
   }
+  chFxDrawTop();
   ctx.restore();
 }
 function drawChance(){
@@ -1183,7 +1238,7 @@ document.addEventListener('touchstart',e=>{
   for(const tt of e.changedTouches){
     const pp=ptOf(tt.clientX,tt.clientY);
     if(state==='prologue'){ if(inProSkip(pp)) silStart(); continue; }
-    if(state==='chance'){ if(chPh===2){ if(chMode==='talk'&&inProSkip(pp)) chEnterQuiz(); else chanceTap(pp); } continue; }
+    if(state==='chance'){ if(chPh===2){ if(chSkipOn()&&inProSkip(pp)) chSkip(); else chanceTap(pp); } continue; }
     if(tutLife){ if(tutLife.t>0.8) tutLifeNext(); continue; }
     if(admTap(pp)) continue;
     if(uiTap(pp)){ iconT=performance.now(); continue; }
@@ -1212,7 +1267,7 @@ document.addEventListener('mousedown',e=>{
   initAudio();
   const pm=ptOf(e.clientX,e.clientY);
   if(state==='prologue'){ if(inProSkip(pm)) silStart(); return; }
-  if(state==='chance'){ if(chPh===2){ if(chMode==='talk'&&inProSkip(pm)) chEnterQuiz(); else chanceTap(pm); } return; }
+  if(state==='chance'){ if(chPh===2){ if(chSkipOn()&&inProSkip(pm)) chSkip(); else chanceTap(pm); } return; }
   if(tutLife){ if(tutLife.t>0.8) tutLifeNext(); return; }
   if(admTap(pm)) return;
   if(uiTap(pm)){ iconT=performance.now(); return; }
@@ -2508,7 +2563,7 @@ function judge(i,forceBad){
     badSfx();
   }
   if(pay>0){ addSale(pay); const ix=g.kind==='milko'?4:i; ST.cups[ix]++; ST.base[ix]+=SERVE_PAY; }
-  floater(hx,baseY-96,label,col,1);
+  floater(hx,baseY-98,label,col,label==='BAD'?1.5:1);      // BAD는 조금 크게
   if(pay>0) floater(hx,baseY-108,'+'+fmt(pay),'#ffd700',1);
   if(c.kind==='alien'&&res!=='BAD'&&!c.cups){ c.cups=1; c.state='wait'; g.sd=0.16; alienFirst=true; }      // 외계인: 연속 2잔 (슬라이드는 아주 짧게)
   else { c.state=(res==='BAD')?'angry':'served'; c.timer=res==='BAD'?0.9:1.1; }
@@ -2554,7 +2609,7 @@ function overflow(g,c){
   const hx=c.x;
   g.state='spill'; g.st=0; g.locked=true; lives--; vib(VIB_LOSE); ST.bad++; shakeT=0.35; combo=0;
   c.state='angry'; c.timer=0.9; c.expr='angry';
-  floater(hx,baseY-96,'BAD','#ff3b30',1); floater(hx,baseY-108,'OVERFLOW!','#ff8a3d',1);
+  floater(hx,baseY-98,'BAD','#ff3b30',1.5); floater(hx,baseY-110,'OVERFLOW!','#ff8a3d',1);
   badSfx();
   if(lives<=0) gameOver();
 }
