@@ -187,7 +187,7 @@ function initAudio(){
     if(!AC){const C=window.AudioContext||window.webkitAudioContext; if(C){ AC=new C(); watchAudioState(); }}
     if(AC&&AC.state!=='running') wakeAudio();
     if(AC&&!sfxBus){
-      MASTER=AC.createGain(); MASTER.gain.value=2.3;                                   // 전체 음량 상향 (모바일 웹게임 평균 수준) + 클리핑 방지 컴프레서
+      MASTER=AC.createGain(); MASTER.gain.value=musicOn?2.3:0;                                   // 전체 음량 상향 (모바일 웹게임 평균 수준) + 클리핑 방지 컴프레서
       const cmp=AC.createDynamicsCompressor(); cmp.threshold.value=-12; cmp.knee.value=10; cmp.ratio.value=6; cmp.attack.value=0.003; cmp.release.value=0.2;
       MASTER.connect(cmp); cmp.connect(AC.destination);
       sfxBus=AC.createGain(); sfxBus.gain.value=1; sfxBus.connect((MASTER||AC.destination));
@@ -321,6 +321,7 @@ function stopMusic(){
 function toggleMusic(){
   musicOn=!musicOn; try{localStorage.setItem('cp_music',musicOn?'1':'0');}catch(e){}
   initAudio(); if(AC&&musBus) musBus.gain.setTargetAtTime(musicOn?0.5:0,AC.currentTime,0.05);
+  if(AC&&MASTER) MASTER.gain.setTargetAtTime(musicOn?2.3:0,AC.currentTime,0.02);      // 음소거 = 효과음 포함 모든 소리 끔
 }
 
 /* ---------------- data ---------------- */
@@ -2138,7 +2139,8 @@ function drawOverlay(){
   }
 }
 
-function rankTier(v){ return v>=600000?4:(v>=500000?3:(v>=300000?2:(v>=100000?1:0))); }      // 등급 기준: ROOKIE 10만 / BEERTENDER 30만 / PUB MASTER 50만 / BEER GOD 60만 이상
+function rankTier(v){ return v>=500000?4:(v>=400000?3:(v>=300000?2:(v>=100000?1:0))); }      // 등급 기준: ROOKIE 10만 / BEERTENDER 30만 / PUB MASTER 40만 / BEER GOD 50만 이상
+const RK_COL=['#9a9aa6','#7cff7c','#5ec8ff','#ff8ae0','#ffd23f'];      // 랭킹 화면용 등급 표기(줄임)와 색
 function rankOf(v){ return ['NEWBIE','ROOKIE','BEERTENDER','PUB MASTER','BEER GOD'][rankTier(v)]; }
 let fanfareDone=false;
 function rankFanfare(T){
@@ -2294,7 +2296,13 @@ function drawRank(){
       if(me){ R(P.x+5,y-2,P.w-10,14,'#4a3810'); if(Math.floor(t*3)%2) R(P.x+5,y-2,2,14,'#ffd23f'); }
       const c=i<3?col[i]:'#8a96a8';
       text(String(i+1),P.x+22,y+1,c,1,'r');
-      if(e){ korText(e.name,P.x+30,y-1,me?'#ffffff':'#e8e0cc',12,'l'); text(won(e.best),P.x+P.w-10,y+1,rankTier(e.best)>=3?'#ff8ae0':(i<3?col[i]:'#cfd6e0'),1,'r'); }
+      if(e){ const tr=rankTier(e.best);
+        korText(e.name,P.x+30,y-1,me?'#ffffff':'#e8e0cc',12,'l');
+        { const tn=rankOf(e.best), tx=P.x+124, cw=Math.max(20,(P.x+P.w-10-tw(won(e.best),1))-4-tx), ov=tw(tn,1)-cw;      // 등급: 전체 이름. 칸보다 길면 칸 안에서 자동으로 옆으로 흐름
+          if(ov<=0) text(tn,tx,y+1,RK_COL[tr],1,'l');
+          else { const pa=0.9, sp=16, mv=ov/sp, cyc=(pa+mv)*2, q=(t%cyc), off=q<pa?0:(q<pa+mv?(q-pa)*sp:(q<pa*2+mv?ov:ov-(q-pa*2-mv)*sp));
+            ctx.save(); ctx.beginPath(); ctx.rect(tx,y-1,cw,12); ctx.clip(); text(tn,tx-Math.round(off),y+1,RK_COL[tr],1,'l'); ctx.restore(); } }
+        text(won(e.best),P.x+P.w-10,y+1,tr>=3?'#ff8ae0':(i<3?col[i]:'#cfd6e0'),1,'r'); }
       else text('-',P.x+30,y+1,'#4a4258',1,'l');
     }
     const st=rk.state==='loading'?'불러오는 중...':(rk.state==='err'?'서버에 연결할 수 없어요 ['+(rk.errMsg||'?')+']':(rk.list.length?'':'아직 기록이 없어요!'));
