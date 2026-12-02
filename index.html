@@ -2339,17 +2339,19 @@ function drawReceipt(opt){
     // 합계
     if(dr){ korText('최종 매출',L,y+1,INK,12,'l'); } y+=16;
     if(dr){ text(won(tips),Rr,y,RED,2,'r'); R(L,y+17,Rr-L,1,INK); R(L,y+19,Rr-L,1,INK); } y+=24;
-    const rank=rankOf(tips), hi=rankTier(tips)>=3;      // PUB MASTER 이상은 반짝이는 효과
-    if(hi){
-      if(dr){ text('RANK',L,y,INK,1,'l');
-        const pal=['#e6a100','#ff7a00','#e0287a','#8a3cff'], cc=pal[Math.floor(t*7)%pal.length], w=tw(rank,1);
-        text(rank,Rr+1,y+1,'#fff3b0',1,'r'); text(rank,Rr,y,cc,1,'r');
-        for(let k=0;k<7;k++){ const ph=(t*2.6+k*0.37)%1; if(ph>0.6) continue;
-          const sx=Rr-w-2+((k*41)%(w+4)), sy=y-3+((k*23)%13), c2=(k%2)?'#fff':'#ffd23f', r2=ph<0.3?1:2;
-          R(sx,sy,1,1,c2); R(sx-r2,sy,2*r2+1,1,c2); R(sx,sy-r2,1,2*r2+1,c2); }
-      } y+=10;
-    } else row('RANK','',rank,INK);
-    row('BEST','',won(best),INK); y+=2;
+    const rank=rankOf(tips), tier=rankTier(tips), hi=tier>=3;      // PUB MASTER 이상은 반짝이는 효과
+    if(dr){      // 랭크 배너: 이중 테두리 도장 + 큰 글씨 (등급이 높을수록 화려하게)
+      const bw=Rr-L, bh=22, bx=L, bcol=['#9a9aa6','#1f8a3a','#2a6ac8','#e0287a','#e0287a'][tier], pal=['#ffd23f','#ff7a00','#ff5ad0','#7ad8ff'];
+      const tc=hi?pal[Math.floor(t*7)%pal.length]:['#e4e4ee','#b8ffb8','#bfe0ff'][tier];
+      R(bx,y,bw,bh,bcol); R(bx+1,y+1,bw-2,bh-2,INK); R(bx+2,y+2,bw-4,bh-4,bcol); R(bx+3,y+3,bw-6,bh-6,INK);
+      if(hi){ R(bx+1,y+1,bw-2,1,'#ffd23f'); R(bx+1,y+bh-2,bw-2,1,'#ffd23f'); }
+      const ty=y+4;
+      text(rank,(bx+(bw>>1))+2,ty+2,'#000',2,'c'); text(rank,bx+(bw>>1),ty,tc,2,'c');
+      if(hi){ const w2=tw(rank,2);
+        for(let k=0;k<9;k++){ const ph=(t*2.4+k*0.31)%1; if(ph>0.62) continue;
+          const sx=bx+(bw>>1)-(w2>>1)-4+((k*47)%(w2+8)), sy=y+3+((k*29)%(bh-8)), c2=(k%2)?'#fff':'#ffd23f', r2=ph<0.3?1:2;
+          R(sx,sy,1,1,c2); R(sx-r2,sy,2*r2+1,1,c2); R(sx,sy-r2,1,2*r2+1,c2); } }
+    } y+=24;
     if(dr){ let x=L; const bars=[2,1,1,3,1,2,1,1,2,3,1,1,2,1,3,1,2,1,1,2,1,3,1,1,2,1,2,1,1,3,1,2,1,1,2,3]; for(let i=0;i<bars.length&&x<Rr;i++){ if(i%2===0) R(x,y,bars[i],12,INK); x+=bars[i]+(i%2?0:0); } } y+=16;
     if(dr) text('THANK YOU! COME AGAIN',PX+(PW>>1),y,FADE,1,'c'); y+=14;
     return y;
