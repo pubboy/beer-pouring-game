@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#000000">
-<title>CRAFT PEEPEE-BEER RUSH</title>
+<title>CRAFT PEEPEE - 16BIT POUR</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
 #admUI,#admUI *{touch-action:auto;-webkit-user-select:text;user-select:text;overscroll-behavior:contain}
@@ -582,7 +582,7 @@ function chEnterQuiz(){
   chSetText(chQ.q);
 }
 function chNext(){ if(chPage>=CH_INTRO.length-1) chEnterQuiz(); else chSetPage(chPage+1); }
-function chSkipOn(){ return chMode==='talk'&&chPage<CH_INTRO.length-1; }      // SKIP 버튼은 QUIZ TIME! 연출 장(마지막 장) 전까지만 표시·동작
+function chSkipOn(){ return false; }      // SKIP 버튼은 QUIZ TIME! 연출 장(마지막 장) 전까지만 표시·동작
 function chSkip(){ if(chPage<CH_INTRO.length-1) chSetPage(CH_INTRO.length-1); }      // SKIP: 바로 퀴즈로 가지 않고 마지막 장(QUIZ TIME! 연출 + 효과음)으로 이동
 function chEnd(){ chPh=3; chT=0; tone(180,CH_SW,'sine',0.05,1400,0); vib(VIB_SWIRL_OUT); }
 function chOptRects(){
