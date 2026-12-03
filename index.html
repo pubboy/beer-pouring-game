@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#000000">
-<title>CRAFT PEEPEE-BEER RUSH</title>
+<title>CRAFT PEEPEE - 16BIT POUR</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
 #admUI,#admUI *{touch-action:auto;-webkit-user-select:text;user-select:text;overscroll-behavior:contain}
@@ -1077,15 +1077,15 @@ function admCpn(body){      // 쿠폰 발급 번호 + 누적 쿠폰 발급수 (B
   const box=ah('div','background:#241a36;border:1px solid #4a3d66;border-radius:10px;padding:14px;margin-bottom:10px');
   const st=ah('div','min-height:22px;margin:6px 0');
   const big=(lbl,id)=>{ const d=ah('div','display:flex;justify-content:space-between;align-items:baseline;margin:6px 0'); d.append(ah('span','color:#cfd6e0',lbl),ah('b','font-size:26px;color:#ffd23f')); d.lastChild.id=id; return d; };
-  box.append(ah('div','color:#9a9aa6;font-size:12px;margin-bottom:6px','BEERTENDER 이상 등급에서 쿠폰이 나올 때마다 번호(CRP-0001…)가 1씩 늘어요'),big('다음 쿠폰 번호','cpnNext'),big('마지막으로 발급한 번호','cpnSeq'),big('누적 쿠폰 발급수','cpnTotal'));
+  box.append(ah('div','color:#9a9aa6;font-size:12px;margin-bottom:6px','BEERTENDER 이상 등급에서 쿠폰이 나올 때마다 번호(CRP-1825부터)가 1씩 늘어요'),big('다음 쿠폰 번호','cpnNext'),big('마지막으로 발급한 번호','cpnSeq'),big('누적 쿠폰 발급수','cpnTotal'));
   const say=(m,bad)=>{ st.textContent=m; st.style.color=bad?'#ff7a7a':'#8fe28f'; };
-  const show=(o)=>{ box.querySelector('#cpnNext').textContent='CRP-'+String(o.seq+1).padStart(4,'0'); box.querySelector('#cpnSeq').textContent=o.seq?('CRP-'+String(o.seq).padStart(4,'0')):'없음'; box.querySelector('#cpnTotal').textContent=o.total.toLocaleString()+'장'; };
+  const show=(o)=>{ box.querySelector('#cpnNext').textContent=cpnFmt(o.seq+1); box.querySelector('#cpnSeq').textContent=o.seq?cpnFmt(o.seq):'없음'; box.querySelector('#cpnTotal').textContent=o.total.toLocaleString()+'장'; };
   const load=async()=>{ say('불러오는 중...'); try{ show(await admRcpGet('coupon')); say(''); }catch(e){ say('실패: '+((e&&e.message)||e),1); } };
   const run=(fn,okMsg)=>async()=>{ try{ await fn(); show(await admRcpGet('coupon')); say(okMsg); }catch(e){ say('실패: '+((e&&e.message)||e),1); } };
   const btns=ah('div');
   btns.append(
     abtn('새로고침',A_G,load),
-    abtn('번호 초기화 (1번부터)',A_R,()=>admConfirm('쿠폰 번호를 초기화할까요?\n다음 쿠폰부터 CRP-0001 로 다시 시작해요.\n(누적 발급수는 그대로 남아요)',run(()=>admRcpSet('coupon',{seq:0}),'번호를 초기화했어요 · 다음 쿠폰은 CRP-0001'),'초기화')),
+    abtn('번호 초기화 (1번부터)',A_R,()=>admConfirm('쿠폰 번호를 초기화할까요?\n다음 쿠폰부터 '+cpnFmt(1)+' 로 다시 시작해요.\n(누적 발급수는 그대로 남아요)',run(()=>admRcpSet('coupon',{seq:0}),'번호를 초기화했어요 · 다음 쿠폰은 '+cpnFmt(1)),'초기화')),
     abtn('누적 수까지 모두 0으로',A_R,()=>admConfirm('쿠폰 번호와 누적 발급수를 모두 0으로 되돌릴까요?\n이 작업은 되돌릴 수 없어요.',run(()=>admRcpSet('coupon',{seq:0,total:0}),'번호와 누적 수를 모두 0으로 되돌렸어요'),'모두 0으로')));
   body.append(box,btns,st); load();
 }
@@ -2204,6 +2204,8 @@ async function tierLoadCfg(){
    /receipt = 모든 등급 영수증 누적 발급수 (게임 플레이 횟수용)
    /coupon  = 쿠폰 번호(seq: 마지막 발급 번호, 관리자가 초기화 가능) + 누적 쿠폰 발급수(total) · BEERTENDER 이상만
    두 곳 모두 {seq,total} 형태 */
+const CPN_START=1825;      // 쿠폰 번호 시작값 (서버 카운터 1번 = CRP-1825)
+const cpnFmt=n=>'CRP-'+String(CPN_START-1+n).padStart(4,'0');
 let rcpNo=0, rcpState='', rcpGen=0;      // 쿠폰 번호 상태. rcpState: ''(번호 없음) | 'wait'(발급 중) | 'ok' | 'fail'
 const CNT_LS={receipt:'cp_rcp_local',coupon:'cp_cpn_local'};
 function rcpLocal(node){ node=node||'receipt'; try{ const o=JSON.parse(localStorage.getItem(CNT_LS[node])||'{}'); return {seq:+o.seq||0,total:+o.total||0}; }catch(e){ return {seq:0,total:0}; } }
@@ -2277,7 +2279,7 @@ function drawCoupon(){
   const tt=cp.t;
   if(cp.dim>0.01){ ctx.globalAlpha=cp.dim*Math.min(1,tt/0.25); R(0,0,W,H,'#000'); ctx.globalAlpha=1; }
   const pp=Math.min(1,tt/0.5), c1=1.70158, c3=c1+1, sc=pp>=1?1:1+c3*Math.pow(pp-1,3)+c1*Math.pow(pp-1,2);
-  const ok=rcpState==='ok', lb='CRP-'+(ok?String(rcpNo).padStart(4,'0'):'----');
+  const ok=rcpState==='ok', lb=ok?cpnFmt(rcpNo):'CRP-----';
   ctx.save(); ctx.translate(Math.round(W/2),Math.round(cp.y)); ctx.scale(sc,sc); ctx.imageSmoothingEnabled=false;
   ctx.drawImage(cpBase,-(CP_W>>1),-(CP_H>>1));
   { const ny=-(CP_H>>1)+CP_PY+36; text(lb,1,ny+1,'#e8c46a',2,'c'); text(lb,0,ny,ok?'#2a1a10':'#9a7a3a',2,'c'); }
