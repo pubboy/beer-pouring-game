@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#000000">
-<title>CRAFT PEEPEE-BEER RUSH</title>
+<title>CRAFT PEEPEE - 16BIT POUR</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
 #admUI,#admUI *{touch-action:auto;-webkit-user-select:text;user-select:text;overscroll-behavior:contain}
@@ -1028,9 +1028,9 @@ function admMain(tab){
   const head=ah('div','display:flex;justify-content:space-between;align-items:center;margin-bottom:8px');
   head.append(ah('h2','margin:0;color:#ffd23f;font-size:18px','관리자 모드'),abtn('닫기',A_G,admClose));
   const tabs=ah('div','margin-bottom:10px');
-  tabs.append(abtn('랭킹 관리',tab==='rank'?A_B:A_G,()=>admMain('rank')),abtn('프롤로그 대사',tab==='pro'?A_B:A_G,()=>admMain('pro')),abtn('라운드 첫 손님 대사',tab==='intro'?A_B:A_G,()=>admMain('intro')),abtn('보너스 페이지 편집',tab==='chance'?A_B:A_G,()=>admMain('chance')),abtn('영수증 번호',tab==='rcp'?A_B:A_G,()=>admMain('rcp')),abtn('등급 기준',tab==='tier'?A_B:A_G,()=>admMain('tier')));
+  tabs.append(abtn('랭킹 관리',tab==='rank'?A_B:A_G,()=>admMain('rank')),abtn('프롤로그 대사',tab==='pro'?A_B:A_G,()=>admMain('pro')),abtn('라운드 첫 손님 대사',tab==='intro'?A_B:A_G,()=>admMain('intro')),abtn('보너스 페이지 편집',tab==='chance'?A_B:A_G,()=>admMain('chance')),abtn('영수증 발급수',tab==='rcp'?A_B:A_G,()=>admMain('rcp')),abtn('쿠폰 발급',tab==='cpn'?A_B:A_G,()=>admMain('cpn')),abtn('등급 기준',tab==='tier'?A_B:A_G,()=>admMain('tier')));
   const body=ah('div'); admEl.append(head,tabs,body);
-  if(tab==='tier') admTier(body); else if(tab==='rcp') admRcp(body); else if(tab==='chance') admChance(body); else if(tab==='intro') admIntro(body); else if(tab==='pro') admPro(body); else admRank(body);
+  if(tab==='tier') admTier(body); else if(tab==='rcp') admRcp(body); else if(tab==='cpn') admCpn(body); else if(tab==='chance') admChance(body); else if(tab==='intro') admIntro(body); else if(tab==='pro') admPro(body); else admRank(body);
 }
 function admConfirm(msg,yes,label){
   const ov=ah('div','position:fixed;left:0;top:0;right:0;bottom:0;z-index:100000;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:20px');
@@ -1050,56 +1050,43 @@ async function admReq(path,method,body){
   const r=await rkFetch(url,{method,headers:{'Content-Type':'application/json'},body:body==null?undefined:JSON.stringify(body)});
   if(!r.ok) throw new Error('HTTP '+r.status+(r.status===401||r.status===403?' (권한 없음: 관리자 계정/Firebase 규칙 확인)':''));
 }
-async function admRcpGet(){      // 영수증 번호 현황 읽기 → {seq,total}
-  if(!FB_URL) return rcpLocal();
+async function admRcpGet(node){      // 카운터 현황 읽기 → {seq,total}
+  node=node||'receipt';
+  if(!FB_URL) return rcpLocal(node);
   const t=await admToken();
-  const r=await rkFetch(rkBase()+'/receipt.json?auth='+encodeURIComponent(t)); if(!r.ok) throw new Error('HTTP '+r.status);
+  const r=await rkFetch(rkBase()+'/'+node+'.json?auth='+encodeURIComponent(t)); if(!r.ok) throw new Error('HTTP '+r.status);
   const o=(await r.json())||{}; return {seq:+o.seq||0,total:+o.total||0};
 }
-async function admRcpSet(v){      // 관리자만: {seq,total} 중 주어진 값으로 덮어쓰기
-  if(FB_URL){ const cur=await admRcpGet(); await admReq('/receipt.json','PATCH',Object.assign({seq:cur.seq,total:cur.total},v)); return; }      // 규칙상 seq·total 둘 다 있어야 해서 현재 값과 합쳐서 보냄
-  const o=Object.assign(rcpLocal(),v); localStorage.setItem('cp_rcp_local',JSON.stringify(o));
+async function admRcpSet(node,v){      // 관리자만: {seq,total} 중 주어진 값으로 덮어쓰기
+  if(FB_URL){ const cur=await admRcpGet(node); await admReq('/'+node+'.json','PATCH',Object.assign({seq:cur.seq,total:cur.total},v)); return; }      // 규칙상 seq·total 둘 다 있어야 해서 현재 값과 합쳐서 보냄
+  const o=Object.assign(rcpLocal(node),v); localStorage.setItem(CNT_LS[node],JSON.stringify(o));
 }
-/* 등급 기준 매출 편집 (이름 고정, 금액만) */
-function admTier(body){
+function admRcp(body){      // 영수증 누적 발급수 (모든 등급 = 게임 플레이 횟수)
+  const box=ah('div','background:#241a36;border:1px solid #4a3d66;border-radius:10px;padding:14px;margin-bottom:10px');
   const st=ah('div','min-height:22px;margin:6px 0');
+  const row=ah('div','display:flex;justify-content:space-between;align-items:baseline;margin:6px 0'); row.append(ah('span','color:#cfd6e0','누적 영수증 발급수'),ah('b','font-size:26px;color:#ffd23f')); row.lastChild.id='rcpTotal';
+  box.append(ah('div','color:#9a9aa6;font-size:12px;margin-bottom:6px','모든 등급(NEWBIE~BEER GOD)의 영수증이 나올 때마다 1씩 늘어요 · 게임 플레이 횟수로 보면 돼요'),row);
   const say=(m,bad)=>{ st.textContent=m; st.style.color=bad?'#ff7a7a':'#8fe28f'; };
-  body.append(ah('div','color:#bbb;font-size:12px','※ 등급이 되기 위한 최소 매출(원)입니다. 위 등급일수록 큰 금액이어야 해요. 저장하면 다음 게임부터 등급·영수증·랭킹표·쿠폰(BEERTENDER 이상)에 적용되고, 랭킹표의 예전 기록도 새 기준으로 등급이 다시 계산돼 보여요.'));
-  const NAMES=['ROOKIE','BEERTENDER','PUB MASTER','BEER GOD'], inps=[], pv=[];
-  const fmt=v=>{ const n=Math.round(+v); return isFinite(n)&&n>0?n.toLocaleString('en-US')+'원':''; };
-  NAMES.forEach((nm,i)=>{
-    body.append(ah('div','color:#ffe27a;font-size:13px;margin-top:4px',nm+' 최소 매출'));
-    const inp=ah('input',A_I); inp.type='text'; inp.inputMode='numeric'; inp.maxLength=9; inp.value=String(TIER_MIN[i]); inps.push(inp);
-    const p=ah('div','font-size:12px;margin:-4px 0 6px;text-align:right;color:#8a8aa0'); pv.push(p);
-    const upd=()=>{ inp.value=inp.value.replace(/[^0-9]/g,'').slice(0,9); p.textContent=fmt(inp.value); };
-    inp.addEventListener('input',upd); upd(); body.append(inp,p);
-  });
-  body.append(ah('div','color:#bbb;font-size:12px;margin-bottom:4px','NEWBIE는 ROOKIE 기준 미만입니다.'));
-  const save=async()=>{
-    const cfg={t1:+inps[0].value,t2:+inps[1].value,t3:+inps[2].value,t4:+inps[3].value};
-    if([cfg.t1,cfg.t2,cfg.t3,cfg.t4].some(v=>!(v>=1))){ say('모든 칸에 금액을 입력해 주세요',1); return; }
-    if(!(cfg.t1<cfg.t2&&cfg.t2<cfg.t3&&cfg.t3<cfg.t4)){ say('위 등급일수록 금액이 커야 해요 (ROOKIE < BEERTENDER < PUB MASTER < BEER GOD)',1); return; }
-    if(!tierApplyCfg(cfg)){ say('금액을 확인해 주세요',1); return; }
-    say('저장 중...'); try{ await tierSaveCfg(cfg); say('저장했어요! 다음 게임부터 바로 적용돼요'); }catch(e){ say('서버 저장 실패: '+((e&&e.message)||e)+' (이 기기에는 적용됨)',1); }
-  };
-  body.append(abtn('저장',A_B,save),
-    abtn('기본값으로 되돌리기',A_R,()=>admConfirm('등급 기준 매출을\n처음 기본값으로 되돌릴까요?',async()=>{ const d={t1:TIER_DEF[0],t2:TIER_DEF[1],t3:TIER_DEF[2],t4:TIER_DEF[3]}; tierApplyCfg(d); try{ await tierSaveCfg(d); }catch(e){} admMain('tier'); },'되돌리기')),
-    st);
+  const show=(o)=>{ box.querySelector('#rcpTotal').textContent=o.total.toLocaleString()+'장'; };
+  const load=async()=>{ say('불러오는 중...'); try{ show(await admRcpGet('receipt')); say(''); }catch(e){ say('실패: '+((e&&e.message)||e),1); } };
+  const run=(fn,okMsg)=>async()=>{ try{ await fn(); show(await admRcpGet('receipt')); say(okMsg); }catch(e){ say('실패: '+((e&&e.message)||e),1); } };
+  body.append(box,abtn('새로고침',A_G,load),
+    abtn('누적 수 0으로 초기화',A_R,()=>admConfirm('누적 영수증 발급수를 0으로 되돌릴까요?\n이 작업은 되돌릴 수 없어요.',run(()=>admRcpSet('receipt',{seq:0,total:0}),'누적 영수증 발급수를 0으로 되돌렸어요'),'0으로')),st); load();
 }
-function admRcp(body){
+function admCpn(body){      // 쿠폰 발급 번호 + 누적 쿠폰 발급수 (BEERTENDER 이상)
   const box=ah('div','background:#241a36;border:1px solid #4a3d66;border-radius:10px;padding:14px;margin-bottom:10px');
   const st=ah('div','min-height:22px;margin:6px 0');
   const big=(lbl,id)=>{ const d=ah('div','display:flex;justify-content:space-between;align-items:baseline;margin:6px 0'); d.append(ah('span','color:#cfd6e0',lbl),ah('b','font-size:26px;color:#ffd23f')); d.lastChild.id=id; return d; };
-  box.append(ah('div','color:#9a9aa6;font-size:12px;margin-bottom:6px','BEERTENDER 이상 등급 영수증에만 번호가 찍혀요'),big('다음 영수증 번호','rcpNext'),big('마지막으로 발급한 번호','rcpSeq'),big('누적 발급 영수증 수','rcpTotal'));
+  box.append(ah('div','color:#9a9aa6;font-size:12px;margin-bottom:6px','BEERTENDER 이상 등급에서 쿠폰이 나올 때마다 번호(CRP-0001…)가 1씩 늘어요'),big('다음 쿠폰 번호','cpnNext'),big('마지막으로 발급한 번호','cpnSeq'),big('누적 쿠폰 발급수','cpnTotal'));
   const say=(m,bad)=>{ st.textContent=m; st.style.color=bad?'#ff7a7a':'#8fe28f'; };
-  const show=(o)=>{ box.querySelector('#rcpNext').textContent='No.'+String(o.seq+1).padStart(4,'0'); box.querySelector('#rcpSeq').textContent=o.seq?('No.'+String(o.seq).padStart(4,'0')):'없음'; box.querySelector('#rcpTotal').textContent=o.total.toLocaleString()+'장'; };
-  const load=async()=>{ say('불러오는 중...'); try{ show(await admRcpGet()); say(''); }catch(e){ say('실패: '+((e&&e.message)||e),1); } };
-  const run=(fn,okMsg)=>async()=>{ try{ await fn(); show(await admRcpGet()); say(okMsg); }catch(e){ say('실패: '+((e&&e.message)||e),1); } };
+  const show=(o)=>{ box.querySelector('#cpnNext').textContent='CRP-'+String(o.seq+1).padStart(4,'0'); box.querySelector('#cpnSeq').textContent=o.seq?('CRP-'+String(o.seq).padStart(4,'0')):'없음'; box.querySelector('#cpnTotal').textContent=o.total.toLocaleString()+'장'; };
+  const load=async()=>{ say('불러오는 중...'); try{ show(await admRcpGet('coupon')); say(''); }catch(e){ say('실패: '+((e&&e.message)||e),1); } };
+  const run=(fn,okMsg)=>async()=>{ try{ await fn(); show(await admRcpGet('coupon')); say(okMsg); }catch(e){ say('실패: '+((e&&e.message)||e),1); } };
   const btns=ah('div');
   btns.append(
     abtn('새로고침',A_G,load),
-    abtn('번호 초기화 (1번부터)',A_R,()=>admConfirm('영수증 번호를 초기화할까요?\n다음 영수증부터 No.0001 로 다시 시작해요.\n(누적 발급 수는 그대로 남아요)',run(()=>admRcpSet({seq:0}),'번호를 초기화했어요 · 다음 영수증은 No.0001'),'초기화')),
-    abtn('누적 수까지 모두 0으로',A_R,()=>admConfirm('번호와 누적 발급 수를 모두 0으로 되돌릴까요?\n이 작업은 되돌릴 수 없어요.',run(()=>admRcpSet({seq:0,total:0}),'번호와 누적 수를 모두 0으로 되돌렸어요'),'모두 0으로')));
+    abtn('번호 초기화 (1번부터)',A_R,()=>admConfirm('쿠폰 번호를 초기화할까요?\n다음 쿠폰부터 CRP-0001 로 다시 시작해요.\n(누적 발급수는 그대로 남아요)',run(()=>admRcpSet('coupon',{seq:0}),'번호를 초기화했어요 · 다음 쿠폰은 CRP-0001'),'초기화')),
+    abtn('누적 수까지 모두 0으로',A_R,()=>admConfirm('쿠폰 번호와 누적 발급수를 모두 0으로 되돌릴까요?\n이 작업은 되돌릴 수 없어요.',run(()=>admRcpSet('coupon',{seq:0,total:0}),'번호와 누적 수를 모두 0으로 되돌렸어요'),'모두 0으로')));
   body.append(box,btns,st); load();
 }
 async function admDelOne(id){ if(FB_URL) await admReq('/ranks/'+id+'.json','DELETE'); else localStorage.setItem('cp_rank_local',JSON.stringify(rkLocal().filter(x=>x.id!==id))); }
@@ -2213,22 +2200,28 @@ async function tierLoadCfg(){
   try{ const s=localStorage.getItem('cp_tier_cfg'); if(s) tierApplyCfg(JSON.parse(s)); }catch(e){}
   if(FB_URL){ try{ const r=await rkFetch(rkBase()+'/config/tier.json'); if(r.ok){ const c=await r.json(); if(c&&tierApplyCfg(c)){ try{ localStorage.setItem('cp_tier_cfg',JSON.stringify(c)); }catch(e){} } else if(c===null){ TIER_MIN=TIER_DEF.slice(); try{ localStorage.removeItem('cp_tier_cfg'); }catch(e){} } } }catch(e){} }
 }
-/* ===== 영수증 번호 (가게 전체 번호): BEERTENDER 이상 영수증에만 1,2,3… 서버(Firebase)에서 겹치지 않게 발급 =====
-   /receipt = {seq: 마지막 발급 번호(관리자가 초기화 가능), total: 누적 발급 수(번호 초기화해도 유지)} */
-let rcpNo=0, rcpState='', rcpGen=0;      // rcpState: ''(번호 없음) | 'wait'(발급 중) | 'ok' | 'fail'
-function rcpLocal(){ try{ const o=JSON.parse(localStorage.getItem('cp_rcp_local')||'{}'); return {seq:+o.seq||0,total:+o.total||0}; }catch(e){ return {seq:0,total:0}; } }
-async function rcpTake(){      // 번호 1개 발급 → 번호 반환 (실패 시 throw)
-  if(!FB_URL){ const o=rcpLocal(); o.seq++; o.total++; try{ localStorage.setItem('cp_rcp_local',JSON.stringify(o)); }catch(e){} return o.seq; }
-  const url=rkBase()+'/receipt.json';
-  const r=await rkFetch(url,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({seq:{'.sv':{increment:1}},total:{'.sv':{increment:1}}})});
+/* ===== 가게 전체 카운터 (Firebase에서 겹치지 않게 1씩 증가) =====
+   /receipt = 모든 등급 영수증 누적 발급수 (게임 플레이 횟수용)
+   /coupon  = 쿠폰 번호(seq: 마지막 발급 번호, 관리자가 초기화 가능) + 누적 쿠폰 발급수(total) · BEERTENDER 이상만
+   두 곳 모두 {seq,total} 형태 */
+let rcpNo=0, rcpState='', rcpGen=0;      // 쿠폰 번호 상태. rcpState: ''(번호 없음) | 'wait'(발급 중) | 'ok' | 'fail'
+const CNT_LS={receipt:'cp_rcp_local',coupon:'cp_cpn_local'};
+function rcpLocal(node){ node=node||'receipt'; try{ const o=JSON.parse(localStorage.getItem(CNT_LS[node])||'{}'); return {seq:+o.seq||0,total:+o.total||0}; }catch(e){ return {seq:0,total:0}; } }
+async function rcpTake(node){      // 번호 1개 발급 → 번호 반환 (실패 시 throw)
+  node=node||'receipt';
+  if(!FB_URL){ const o=rcpLocal(node); o.seq++; o.total++; try{ localStorage.setItem(CNT_LS[node],JSON.stringify(o)); }catch(e){} return o.seq; }
+  const r=await rkFetch(rkBase()+'/'+node+'.json',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({seq:{'.sv':{increment:1}},total:{'.sv':{increment:1}}})});
   if(!r.ok) throw new Error('HTTP '+r.status);
   let j=null; try{ j=await r.json(); }catch(e){}
   if(j&&typeof j.seq==='number') return j.seq;
-  const g=await rkFetch(rkBase()+'/receipt/seq.json'); if(!g.ok) throw new Error('HTTP '+g.status);
+  const g=await rkFetch(rkBase()+'/'+node+'/seq.json'); if(!g.ok) throw new Error('HTTP '+g.status);
   const n=await g.json(); if(typeof n!=='number') throw new Error('BAD');
   return n;
 }
-/* ===== 쿠폰 (BEERTENDER 이상): 영수증 출력이 끝나고 CP_DELAY초 뒤에 효과음·이펙트와 함께 등장. 쿠폰 번호 = 영수증 번호 =====
+async function rcpCountPlay(){      // 모든 등급 영수증 1장 = 플레이 1회: 누적 영수증 수 +1 (실패해도 게임엔 영향 없음, 1회 재시도)
+  for(let k=0;k<2;k++){ try{ await rcpTake('receipt'); return; }catch(e){ await new Promise(r=>setTimeout(r,800)); } }
+}
+/* ===== 쿠폰 (BEERTENDER 이상): 영수증 출력이 끝나고 CP_DELAY초 뒤에 효과음·이펙트와 함께 등장. 쿠폰 번호 = 쿠폰 발급 번호(/coupon) =====
    랭킹등록창(TOP10)이 떠 있으면 화면 아래쪽, 아니면 화면 가운데에 표시. 오른쪽 위 X로 닫음 */
 const CP_IMG=new Image(); CP_IMG.src='data:image/png;base64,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';
 const CP_W=210, CP_H=208, CP_PY=128, CP_DELAY=2.0;
@@ -2304,7 +2297,7 @@ function drawCoupon(){
 async function rcpIssue(){
   const gen=++rcpGen; rcpNo=0; rcpState='wait';
   for(let k=0;k<3;k++){
-    try{ const n=await rcpTake(); if(gen!==rcpGen) return; rcpNo=n; rcpState='ok'; recFile=null; recPrep=false; return; }
+    try{ const n=await rcpTake('coupon'); if(gen!==rcpGen) return; rcpNo=n; rcpState='ok'; recFile=null; recPrep=false; return; }
     catch(e){ if(gen!==rcpGen) return; await new Promise(r=>setTimeout(r,700)); if(gen!==rcpGen) return; }
   }
   if(gen===rcpGen){ rcpState='fail'; }
@@ -2605,7 +2598,8 @@ function finish(st){
   if(sfxBus){ try{ sfxBus.gain.cancelScheduledValues(AC.currentTime); sfxBus.gain.setValueAtTime(st==='over'?0:1,AC.currentTime); }catch(e){} }
   fanfareDone=false; rk.prompted=false; rk.done=false; rk.sending=false;
   cpReset();
-  if(rankTier(tips)>=2) rcpIssue(); else { rcpGen++; rcpNo=0; rcpState=''; }      // BEERTENDER 이상만 영수증 번호 발급
+  rcpCountPlay();      // 모든 등급 영수증 누적 발급수 +1 (플레이 횟수)
+  if(rankTier(tips)>=2) rcpIssue(); else { rcpGen++; rcpNo=0; rcpState=''; }      // BEERTENDER 이상만 쿠폰 번호 발급
 }
 function startRush(){
   rush={t:0,dur:7,n:0,bad:false,lives:lives}; rushDone=true; spawnT=Math.min(spawnT,0.3);
