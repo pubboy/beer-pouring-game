@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#000000">
-<title>CRAFT PEEPEE-Beer Rush</title>
+<title>CRAFT PEEPEE - 16BIT POUR</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
 #admUI,#admUI *{touch-action:auto;-webkit-user-select:text;user-select:text;overscroll-behavior:contain}
@@ -1028,9 +1028,9 @@ function admMain(tab){
   const head=ah('div','display:flex;justify-content:space-between;align-items:center;margin-bottom:8px');
   head.append(ah('h2','margin:0;color:#ffd23f;font-size:18px','관리자 모드'),abtn('닫기',A_G,admClose));
   const tabs=ah('div','margin-bottom:10px');
-  tabs.append(abtn('랭킹 관리',tab==='rank'?A_B:A_G,()=>admMain('rank')),abtn('프롤로그 대사',tab==='pro'?A_B:A_G,()=>admMain('pro')),abtn('라운드 첫 손님 대사',tab==='intro'?A_B:A_G,()=>admMain('intro')),abtn('보너스 페이지 편집',tab==='chance'?A_B:A_G,()=>admMain('chance')),abtn('영수증 번호',tab==='rcp'?A_B:A_G,()=>admMain('rcp')));
+  tabs.append(abtn('랭킹 관리',tab==='rank'?A_B:A_G,()=>admMain('rank')),abtn('프롤로그 대사',tab==='pro'?A_B:A_G,()=>admMain('pro')),abtn('라운드 첫 손님 대사',tab==='intro'?A_B:A_G,()=>admMain('intro')),abtn('보너스 페이지 편집',tab==='chance'?A_B:A_G,()=>admMain('chance')),abtn('영수증 번호',tab==='rcp'?A_B:A_G,()=>admMain('rcp')),abtn('등급 기준',tab==='tier'?A_B:A_G,()=>admMain('tier')));
   const body=ah('div'); admEl.append(head,tabs,body);
-  if(tab==='rcp') admRcp(body); else if(tab==='chance') admChance(body); else if(tab==='intro') admIntro(body); else if(tab==='pro') admPro(body); else admRank(body);
+  if(tab==='tier') admTier(body); else if(tab==='rcp') admRcp(body); else if(tab==='chance') admChance(body); else if(tab==='intro') admIntro(body); else if(tab==='pro') admPro(body); else admRank(body);
 }
 function admConfirm(msg,yes,label){
   const ov=ah('div','position:fixed;left:0;top:0;right:0;bottom:0;z-index:100000;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:20px');
@@ -1059,6 +1059,32 @@ async function admRcpGet(){      // 영수증 번호 현황 읽기 → {seq,tota
 async function admRcpSet(v){      // 관리자만: {seq,total} 중 주어진 값으로 덮어쓰기
   if(FB_URL){ const cur=await admRcpGet(); await admReq('/receipt.json','PATCH',Object.assign({seq:cur.seq,total:cur.total},v)); return; }      // 규칙상 seq·total 둘 다 있어야 해서 현재 값과 합쳐서 보냄
   const o=Object.assign(rcpLocal(),v); localStorage.setItem('cp_rcp_local',JSON.stringify(o));
+}
+/* 등급 기준 매출 편집 (이름 고정, 금액만) */
+function admTier(body){
+  const st=ah('div','min-height:22px;margin:6px 0');
+  const say=(m,bad)=>{ st.textContent=m; st.style.color=bad?'#ff7a7a':'#8fe28f'; };
+  body.append(ah('div','color:#bbb;font-size:12px','※ 등급이 되기 위한 최소 매출(원)입니다. 위 등급일수록 큰 금액이어야 해요. 저장하면 다음 게임부터 등급·영수증·랭킹표·쿠폰(BEERTENDER 이상)에 적용되고, 랭킹표의 예전 기록도 새 기준으로 등급이 다시 계산돼 보여요.'));
+  const NAMES=['ROOKIE','BEERTENDER','PUB MASTER','BEER GOD'], inps=[], pv=[];
+  const fmt=v=>{ const n=Math.round(+v); return isFinite(n)&&n>0?n.toLocaleString('en-US')+'원':''; };
+  NAMES.forEach((nm,i)=>{
+    body.append(ah('div','color:#ffe27a;font-size:13px;margin-top:4px',nm+' 최소 매출'));
+    const inp=ah('input',A_I); inp.type='text'; inp.inputMode='numeric'; inp.maxLength=9; inp.value=String(TIER_MIN[i]); inps.push(inp);
+    const p=ah('div','font-size:12px;margin:-4px 0 6px;text-align:right;color:#8a8aa0'); pv.push(p);
+    const upd=()=>{ inp.value=inp.value.replace(/[^0-9]/g,'').slice(0,9); p.textContent=fmt(inp.value); };
+    inp.addEventListener('input',upd); upd(); body.append(inp,p);
+  });
+  body.append(ah('div','color:#bbb;font-size:12px;margin-bottom:4px','NEWBIE는 ROOKIE 기준 미만입니다.'));
+  const save=async()=>{
+    const cfg={t1:+inps[0].value,t2:+inps[1].value,t3:+inps[2].value,t4:+inps[3].value};
+    if([cfg.t1,cfg.t2,cfg.t3,cfg.t4].some(v=>!(v>=1))){ say('모든 칸에 금액을 입력해 주세요',1); return; }
+    if(!(cfg.t1<cfg.t2&&cfg.t2<cfg.t3&&cfg.t3<cfg.t4)){ say('위 등급일수록 금액이 커야 해요 (ROOKIE < BEERTENDER < PUB MASTER < BEER GOD)',1); return; }
+    if(!tierApplyCfg(cfg)){ say('금액을 확인해 주세요',1); return; }
+    say('저장 중...'); try{ await tierSaveCfg(cfg); say('저장했어요! 다음 게임부터 바로 적용돼요'); }catch(e){ say('서버 저장 실패: '+((e&&e.message)||e)+' (이 기기에는 적용됨)',1); }
+  };
+  body.append(abtn('저장',A_B,save),
+    abtn('기본값으로 되돌리기',A_R,()=>admConfirm('등급 기준 매출을\n처음 기본값으로 되돌릴까요?',async()=>{ const d={t1:TIER_DEF[0],t2:TIER_DEF[1],t3:TIER_DEF[2],t4:TIER_DEF[3]}; tierApplyCfg(d); try{ await tierSaveCfg(d); }catch(e){} admMain('tier'); },'되돌리기')),
+    st);
 }
 function admRcp(body){
   const box=ah('div','background:#241a36;border:1px solid #4a3d66;border-radius:10px;padding:14px;margin-bottom:10px');
@@ -2166,7 +2192,27 @@ function drawOverlay(){
   }
 }
 
-function rankTier(v){ return v>=500000?4:(v>=400000?3:(v>=300000?2:(v>=100000?1:0))); }      // 등급 기준: ROOKIE 10만 / BEERTENDER 30만 / PUB MASTER 40만 / BEER GOD 50만 이상
+/* 등급 기준 매출 (관리자 모드에서 변경 가능. Firebase /config/tier 또는 이 기기 저장소). 등급 이름은 고정, 금액만 변경 */
+const TIER_DEF=[100000,300000,400000,500000];      // 기본값: ROOKIE 10만 / BEERTENDER 30만 / PUB MASTER 40만 / BEER GOD 50만 이상
+let TIER_MIN=TIER_DEF.slice();
+function rankTier(v){ return v>=TIER_MIN[3]?4:(v>=TIER_MIN[2]?3:(v>=TIER_MIN[1]?2:(v>=TIER_MIN[0]?1:0))); }
+function tierApplyCfg(c){
+  try{
+    if(!c||typeof c!=='object') return false;
+    const a=[c.t1,c.t2,c.t3,c.t4].map(v=>Math.round(+v));
+    if(a.some(v=>!isFinite(v)||v<1||v>99999999)) return false;
+    for(let i=1;i<4;i++) if(a[i]<=a[i-1]) return false;      // 위 등급일수록 커야 함
+    TIER_MIN=a; return true;
+  }catch(e){ return false; }
+}
+async function tierSaveCfg(cfg){
+  try{ localStorage.setItem('cp_tier_cfg',JSON.stringify(cfg)); }catch(e){}
+  if(FB_URL) await admReq('/config/tier.json','PUT',cfg);
+}
+async function tierLoadCfg(){
+  try{ const s=localStorage.getItem('cp_tier_cfg'); if(s) tierApplyCfg(JSON.parse(s)); }catch(e){}
+  if(FB_URL){ try{ const r=await rkFetch(rkBase()+'/config/tier.json'); if(r.ok){ const c=await r.json(); if(c&&tierApplyCfg(c)){ try{ localStorage.setItem('cp_tier_cfg',JSON.stringify(c)); }catch(e){} } else if(c===null){ TIER_MIN=TIER_DEF.slice(); try{ localStorage.removeItem('cp_tier_cfg'); }catch(e){} } } }catch(e){} }
+}
 /* ===== 영수증 번호 (가게 전체 번호): BEERTENDER 이상 영수증에만 1,2,3… 서버(Firebase)에서 겹치지 않게 발급 =====
    /receipt = {seq: 마지막 발급 번호(관리자가 초기화 가능), total: 누적 발급 수(번호 초기화해도 유지)} */
 let rcpNo=0, rcpState='', rcpGen=0;      // rcpState: ''(번호 없음) | 'wait'(발급 중) | 'ok' | 'fail'
@@ -2297,7 +2343,7 @@ function rankFanfare(T){
 const FB_URL='https://beer-pouring-game-default-rtdb.asia-southeast1.firebasedatabase.app';      // ★ 여기에 Firebase Realtime Database 주소 입력. 예) 'https://내프로젝트-default-rtdb.asia-southeast1.firebasedatabase.app'  (비워두면 이 기기 안에서만 저장)
 const FB_API_KEY='AIzaSyDLoofwl0-Ec_Llp1KHokFj6c-K5rl-m9Q';      // ★ Firebase 웹 API 키 (프로젝트 설정 > 일반 > 웹 API 키). 공개돼도 되는 값. 관리자 로그인에 사용
 const rk={mode:null,list:[],state:'idle',msg:'',name:'',prompted:false,sending:false,focusReq:false,done:false,uid:''};
-chLoadCfg(); introLoadCfg(); proLoadCfg();
+chLoadCfg(); introLoadCfg(); proLoadCfg(); tierLoadCfg();
 try{ rk.uid=localStorage.getItem('cp_uid')||''; if(!rk.uid){ rk.uid='u'+Math.random().toString(36).slice(2,10)+Date.now().toString(36); localStorage.setItem('cp_uid',rk.uid); } rk.name=localStorage.getItem('cp_nick')||''; }catch(e){ rk.uid=rk.uid||('u'+Math.random().toString(36).slice(2,12)); }
 const rkIn=document.createElement('input');
 let RK_MAXW=0;
