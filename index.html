@@ -70,7 +70,7 @@ Y:'11,11,0A,04,04,04,04',Z:'1F,01,02,04,08,10,1F',
 '+':'00,04,04,1F,04,04,00','-':'00,00,00,1F,00,00,00','.':'00,00,00,00,00,0C,0C',',':'00,00,00,00,0C,04,08',
 '$':'04,0F,14,0E,05,1E,04',':':'00,0C,0C,00,0C,0C,00','/':'01,01,02,04,08,10,10','!':'04,04,04,04,04,00,04',
 '?':'0E,11,01,02,04,00,04','%':'18,19,02,04,08,13,03','=':'00,00,1F,00,1F,00,00',' ':'00,00,00,00,00,00,00',
-'₩':'11,11,1F,15,1F,0A,0A'
+'₩':'11,11,1F,15,1F,0A,0A','~':'00,00,08,15,02,00,00'
 };
 const GL={}; for(const k in FD) GL[k]=FD[k].split(',').map(h=>parseInt(h,16));
 function tw(str,s){return str.length*6*s-s;}
@@ -2519,7 +2519,7 @@ function drawRank(){
     }
     { const ly=P.y+206; R(P.x+8,ly-3,P.w-16,1,'#4a4258');      // 등급별 이름·기준 매출 안내 (관리자 등급 기준 탭의 값을 그대로 표시)
       const NM=['NEWBIE','ROOKIE','BEERTENDER','PUB MASTER','TAP ROBOT','BEER GOD'];
-      for(let k=0;k<6;k++){ const yy=ly+k*9, mn=k?TIER_MIN[k-1]:0;
+      for(let j=0;j<6;j++){ const k=5-j, yy=ly+j*9, mn=k?TIER_MIN[k-1]:0;
         rkTierText(NM[k],k,P.x+19,yy,'l'); text(won(mn)+'~',P.x+P.w-7,yy,'#cfd6e0',1,'r'); } }
     const st=rk.state==='loading'?'불러오는 중...':(rk.state==='err'?'서버에 연결할 수 없어요 ['+(rk.errMsg||'?')+']':(rk.list.length?'':'아직 기록이 없어요!'));
     if(st) korText(st,W/2,P.y+268,rk.state==='err'?'#ff6a5a':'#9a9aa6',11,'c');
