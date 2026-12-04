@@ -365,7 +365,7 @@ const SHOP={
 }
 };
 SHOP.en=SHOP.en1+' '+SHOP.en2;
-document.title=SHOP.en+' - 16BIT POUR';
+document.title=SHOP.en+'-BEER RUSH';
 const PRO_DEF=SHOP.pro.slice();
 let PRO_LINES=PRO_DEF.slice(), PRO_N=PRO_LINES.join('\n').length;
 let proT=0, proTyped=0, proEnd=0;
@@ -1066,7 +1066,7 @@ function admTier(body){
   const st=ah('div','min-height:22px;margin:6px 0');
   const say=(m,bad)=>{ st.textContent=m; st.style.color=bad?'#ff7a7a':'#8fe28f'; };
   body.append(ah('div','color:#bbb;font-size:12px','※ 등급이 되기 위한 최소 매출(원)입니다. 위 등급일수록 큰 금액이어야 해요. 저장하면 다음 게임부터 등급·영수증·랭킹표·쿠폰(BEERTENDER 이상)에 적용되고, 랭킹표의 예전 기록도 새 기준으로 등급이 다시 계산돼 보여요.'));
-  const NAMES=['ROOKIE','BEERTENDER','PUB MASTER','BEER MACHINE','BEER GOD'], inps=[], pv=[];
+  const NAMES=['ROOKIE','BEERTENDER','PUB MASTER','TAP ROBOT','BEER GOD'], inps=[], pv=[];
   const fmt=v=>{ const n=Math.round(+v); return isFinite(n)&&n>0?n.toLocaleString('en-US')+'원':''; };
   NAMES.forEach((nm,i)=>{
     body.append(ah('div','color:#ffe27a;font-size:13px;margin-top:4px',nm+' 최소 매출'));
@@ -1079,7 +1079,7 @@ function admTier(body){
   const save=async()=>{
     const cfg={t1:+inps[0].value,t2:+inps[1].value,t3:+inps[2].value,t4:+inps[3].value,t5:+inps[4].value};
     if([cfg.t1,cfg.t2,cfg.t3,cfg.t4,cfg.t5].some(v=>!(v>=1))){ say('모든 칸에 금액을 입력해 주세요',1); return; }
-    if(!(cfg.t1<cfg.t2&&cfg.t2<cfg.t3&&cfg.t3<cfg.t4&&cfg.t4<cfg.t5)){ say('위 등급일수록 금액이 커야 해요 (ROOKIE < BEERTENDER < PUB MASTER < BEER MACHINE < BEER GOD)',1); return; }
+    if(!(cfg.t1<cfg.t2&&cfg.t2<cfg.t3&&cfg.t3<cfg.t4&&cfg.t4<cfg.t5)){ say('위 등급일수록 금액이 커야 해요 (ROOKIE < BEERTENDER < PUB MASTER < TAP ROBOT < BEER GOD)',1); return; }
     if(!tierApplyCfg(cfg)){ say('금액을 확인해 주세요',1); return; }
     say('저장 중...'); try{ await tierSaveCfg(cfg); say('저장했어요! 다음 게임부터 바로 적용돼요'); }catch(e){ say('서버 저장 실패: '+((e&&e.message)||e)+' (이 기기에는 적용됨)',1); }
   };
@@ -2206,7 +2206,7 @@ function drawOverlay(){
 }
 
 /* 등급 기준 매출 (관리자 모드에서 변경 가능. Firebase /config/tier 또는 이 기기 저장소). 등급 이름은 고정, 금액만 변경 */
-const TIER_DEF=[100000,300000,400000,500000,600000];      // 기본값: ROOKIE 10만 / BEERTENDER 30만 / PUB MASTER 40만 / BEER MACHINE 50만 / BEER GOD 60만 이상
+const TIER_DEF=[100000,300000,400000,500000,600000];      // 기본값: ROOKIE 10만 / BEERTENDER 30만 / PUB MASTER 40만 / TAP ROBOT 50만 / BEER GOD 60만 이상
 let TIER_MIN=TIER_DEF.slice();
 function rankTier(v){ return v>=TIER_MIN[4]?5:(v>=TIER_MIN[3]?4:(v>=TIER_MIN[2]?3:(v>=TIER_MIN[1]?2:(v>=TIER_MIN[0]?1:0)))); }
 function tierApplyCfg(c){
@@ -2346,7 +2346,7 @@ function rkTierText(str,tr,x,y,al){      // 랭킹표·등록 팝업의 등급 �
   }
   return w;
 }
-function rankOf(v){ return ['NEWBIE','ROOKIE','BEERTENDER','PUB MASTER','BEER MACHINE','BEER GOD'][rankTier(v)]; }
+function rankOf(v){ return ['NEWBIE','ROOKIE','BEERTENDER','PUB MASTER','TAP ROBOT','BEER GOD'][rankTier(v)]; }
 let fanfareDone=false;
 function rankFanfare(T){
   const g=rankTier(tips);
@@ -2559,7 +2559,7 @@ function drawReceipt(opt){
     // 합계
     if(dr){ korText('최종 매출',L,y+1,INK,12,'l'); } y+=16;
     if(dr){ text(won(tips),Rr,y,RED,2,'r'); R(L,y+17,Rr-L,1,INK); R(L,y+19,Rr-L,1,INK); } y+=24;
-    const rank=rankOf(tips), tier=rankTier(tips);      // 배너: PUB MASTER=진분홍(효과 없음) / BEER MACHINE=금색+반짝임 / BEER GOD=무지개+현란한 반짝임
+    const rank=rankOf(tips), tier=rankTier(tips);      // 배너: PUB MASTER=진분홍(효과 없음) / TAP ROBOT=금색+반짝임 / BEER GOD=무지개+현란한 반짝임
     if(dr){      // 랭크 배너: 이중 테두리 도장 + 큰 글씨
       const bw=Rr-L, bh=22, bx=L, god=tier>=5;
       const bcol=god?rbGrad(bx,bw,120,0,60):['#9a9aa6','#1f8a3a','#2a6ac8','#e0287a','#f5b800'][tier];
