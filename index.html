@@ -2206,7 +2206,7 @@ function drawOverlay(){
 }
 
 /* 등급 기준 매출 (관리자 모드에서 변경 가능. Firebase /config/tier 또는 이 기기 저장소). 등급 이름은 고정, 금액만 변경 */
-const TIER_DEF=[100000,300000,400000,500000,600000];      // 기본값: ROOKIE 10만 / BEERTENDER 30만 / PUB MASTER 40만 / TAP ROBOT 50만 / BEER GOD 60만 이상
+const TIER_DEF=[100000,250000,400000,500000,600000];      // 기본값: ROOKIE 10만 / BEERTENDER 25만 / PUB MASTER 40만 / TAP ROBOT 50만 / BEER GOD 60만 이상
 let TIER_MIN=TIER_DEF.slice();
 function rankTier(v){ return v>=TIER_MIN[4]?5:(v>=TIER_MIN[3]?4:(v>=TIER_MIN[2]?3:(v>=TIER_MIN[1]?2:(v>=TIER_MIN[0]?1:0)))); }
 function tierApplyCfg(c){
@@ -2455,7 +2455,7 @@ function rkRects(){
   if(rk.mode==='reg'){ const x=14,y=Math.round(H*0.09),w=W-28;
     return {panel:{x,y,w,h:176},name:{x:x+12,y:y+84,w:w-24,h:20},ok:{x:x+12,y:y+116,w:((w-24-6)>>1),h:20},skip:{x:x+12+((w-24-6)>>1)+6,y:y+116,w:((w-24-6)>>1),h:20}}; }
   const x=8,y=Math.round(H*0.06),w=W-16;
-  return {panel:{x,y,w,h:248},close:(state==='over'||state==='clear')?{x:(W>>1)-60,y:y+220,w:120,h:20}:{x:(W>>1)-40,y:y+220,w:80,h:20}};
+  return {panel:{x,y,w,h:312},close:(state==='over'||state==='clear')?{x:(W>>1)-60,y:y+284,w:120,h:20}:{x:(W>>1)-40,y:y+284,w:80,h:20}};
 }
 function rkTap(p){
   const r=rkRects();
@@ -2517,9 +2517,13 @@ function drawRank(){
         text(won(e.best),P.x+P.w-7,y+3,(i<3?col[i]:'#98a2b4'),1,'r'); }
       else text('-',P.x+19,y+3,'#4a4258',1,'l');
     }
+    { const ly=P.y+206; R(P.x+8,ly-3,P.w-16,1,'#4a4258');      // 등급별 이름·기준 매출 안내 (관리자 등급 기준 탭의 값을 그대로 표시)
+      const NM=['NEWBIE','ROOKIE','BEERTENDER','PUB MASTER','TAP ROBOT','BEER GOD'];
+      for(let k=0;k<6;k++){ const yy=ly+k*9, mn=k?TIER_MIN[k-1]:0;
+        rkTierText(NM[k],k,P.x+19,yy,'l'); text(won(mn)+'~',P.x+P.w-7,yy,'#cfd6e0',1,'r'); } }
     const st=rk.state==='loading'?'불러오는 중...':(rk.state==='err'?'서버에 연결할 수 없어요 ['+(rk.errMsg||'?')+']':(rk.list.length?'':'아직 기록이 없어요!'));
-    if(st) korText(st,W/2,P.y+200,rk.state==='err'?'#ff6a5a':'#9a9aa6',11,'c');
-    else if(!FB_URL) korText('이 기기 안의 기록',W/2,P.y+200,'#6a6a76',11,'c');
+    if(st) korText(st,W/2,P.y+268,rk.state==='err'?'#ff6a5a':'#9a9aa6',11,'c');
+    else if(!FB_URL) korText('이 기기 안의 기록',W/2,P.y+268,'#6a6a76',11,'c');
     rkBtn(r.close,(state==='over'||state==='clear')?'영수증':'CLOSE',true,1);      // 게임 종료 후에는 영수증으로 돌아가는 버튼
   }
 }
